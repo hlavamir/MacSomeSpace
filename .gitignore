@@ -1,5 +1,1 @@
-__pycache__/
-*.pyc
-*.local.md
-wiki.lock
-.obsidian/workspace*.json
+/dist/

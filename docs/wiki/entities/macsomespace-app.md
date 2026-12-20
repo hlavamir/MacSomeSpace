@@ -6,6 +6,7 @@ modified: 2026-12-20
 schema_version: "1.4.0"
 history:
   - "2026-12-20 17:53 Hlava Miroslav"
+  - "2026-12-20 19:31 Hlava Miroslav"
 ---
 
 # MacSomeSpace app
@@ -22,8 +23,10 @@ history:
 - How sizes are measured: [Disk usage measurement](../concepts/disk-usage-measurement.md).
 - Treemap drawn on a canvas (squarified layout, `app/src/renderer/src/treemap-layout.ts`); the tree list is virtualized, so large folders stay fast.
 
+**Standalone build.** `build.command` at the repository root makes `dist/MacSomeSpace.app` (about 270 MB, mostly Electron): it builds the UI, turns the scanner into a self-contained binary with PyInstaller (`Contents/Resources/scanner`, 16 MB), packages with @electron/packager and signs ad hoc. The packaged app runs that binary; development runs `backend/scanner.py` with the system Python. Builds for the building Mac's processor only; no Developer ID signing or notarization, so it's meant for this Mac (2026-12-20).
+
 **Verified:** a scripted run of the built app scanned a test folder and ~/Repositories (12.0 GB, 167k files, 1.9 s), with tree and treemap selection in sync, zoom, the right-click menu, Show in Finder and delete (trash stubbed out). `npm run dev` was not run.
 
-## Open questions
+## History
 
-- Packaging as a standalone .app: it would need a bundled Python, or the scanner ported to Node.
+- 2026-12-20 → 2026-12-20: runnable only from source with the system Python; now also as a standalone .app (build.command)

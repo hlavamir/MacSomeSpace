@@ -11,7 +11,11 @@ npm run build && npm start   # production build
 npm run typecheck
 ```
 
-Needs Node 20+ and Python 3.9+ (standard library only). The app looks for Python at `/opt/homebrew/bin/python3`, `/usr/local/bin/python3`, then `/usr/bin/python3`; set `MSS_PYTHON` to use another one.
+## Build a standalone app
+
+Double-click `build.command` at the top of the repository (or run `./build.command`). It writes `dist/MacSomeSpace.app`, which runs without Node or Python: the scanner is bundled as a self-contained binary built with PyInstaller (`Contents/Resources/scanner`). The build needs Node and Python 3.9+ and, the first time, internet access. It builds for this Mac's processor and signs the app ad hoc, which is enough to run it on this Mac; sharing it with other Macs would need a Developer ID signature and notarization. Intermediate files go to `app/build/`.
+
+For development: Node 20+ and Python 3.9+ (standard library only). The app looks for Python at `/opt/homebrew/bin/python3`, `/usr/local/bin/python3`, then `/usr/bin/python3`; set `MSS_PYTHON` to use another one.
 
 ## Layout
 

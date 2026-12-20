@@ -19,8 +19,17 @@ function pythonCommand(): string {
   return 'python3'
 }
 
-function scannerScript(): string {
-  return join(app.getAppPath(), 'backend', 'scanner.py')
+/**
+ * How to start the scanner. The packaged app carries a self-contained build of it
+ * (made by build.command with PyInstaller) in Contents/Resources/scanner; in
+ * development it runs backend/scanner.py with the system's Python.
+ */
+function scannerCommand(): { cmd: string; args: string[] } {
+  if (app.isPackaged) {
+    const bundled = join(process.resourcesPath, 'scanner', 'scanner')
+    if (existsSync(bundled)) return { cmd: bundled, args: [] }
+  }
+  return { cmd: pythonCommand(), args: ['-I', '-u', join(app.getAppPath(), 'backend', 'scanner.py')] }
 }
 
 function isInside(root: string, p: string): boolean {
@@ -82,7 +91,8 @@ ipcMain.handle('scan:start', (event, path: unknown): Promise<ScanResult> => {
     return Promise.resolve({ ok: false, cancelled: false, message: 'Not an absolute path.' })
   }
   return new Promise((resolve) => {
-    const proc = spawn(pythonCommand(), ['-I', '-u', scannerScript(), 'scan', path], {
+    const scanner = scannerCommand()
+    const proc = spawn(scanner.cmd, [...scanner.args, 'scan', path], {
       stdio: ['ignore', 'pipe', 'pipe']
     })
     scanProc = proc
@@ -119,7 +129,7 @@ ipcMain.handle('scan:start', (event, path: unknown): Promise<ScanResult> => {
     })
     proc.on('error', (err) => {
       if (scanProc === proc) scanProc = null
-      resolve({ ok: false, cancelled: false, message: `Could not start Python (${pythonCommand()}): ${err.message}` })
+      resolve({ ok: false, cancelled: false, message: `Could not start the scanner (${scanner.cmd}): ${err.message}` })
     })
     proc.on('close', (code, signal) => {
       const wasCurrent = scanProc === proc

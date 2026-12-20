@@ -6,7 +6,7 @@ mode: "solo"             # set at first run — 'solo' (one person) or 'shared' 
 vcs: "git"  # set at first run — the version control the wiki lives in; 'none' + shared = a synced drive with personal wikis
 owner_name: "Hlava Miroslav"         # solo mode only — 'Lastname Firstname'
 owner_nickname: "Miro"      # solo mode only — short display name
-repo_path: "."  # path to the related code repo ("..": the wiki sits inside it), or "none"
+repo_path: ".."  # path to the related code repo ("..": the wiki sits inside it), or "none"
 python: "python3"        # hint: the command that last ran tools/wiki.py (python3 | python | py), or "none" — see Tools
 type: schema
 created: 2026-12-20
@@ -45,7 +45,7 @@ This folder is an **LLM-maintained knowledge wiki** following Andrej Karpathy's 
     └── assets/          # agent-generated diagrams/charts
 ```
 
-`raw/` is the source of truth — one file per ingested source, possibly sensitive, never edited (except to repair a link after a page moved). `wiki/` is agent-owned and edited freely. This file holds conventions and workflows; co-evolve it with the user. `wiki.lock` appears at the root only while an agent writes. This wiki sits at the root of its git repository; if code is added later, it lives beside the wiki tree.
+`raw/` is the source of truth — one file per ingested source, possibly sensitive, never edited (except to repair a link after a page moved). `wiki/` is agent-owned and edited freely. This file holds conventions and workflows; co-evolve it with the user. `wiki.lock` appears at the root only while an agent writes. In a code repository this whole tree sits in a folder beside the code (`docs/`); the repository root's `AGENTS.md`/`CLAUDE.md` points here.
 
 **Where a page goes** — the load-bearing test is *"Would this exist if the project didn't?"*
 
