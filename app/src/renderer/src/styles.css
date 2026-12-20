@@ -1,0 +1,447 @@
+:root {
+  color-scheme: dark;
+  --bg: #16171a;
+  --bg-pane: #1b1c20;
+  --bg-bar: #202126;
+  --bg-hover: #26282e;
+  --bg-button: #2c2e35;
+  --bg-button-hover: #363942;
+  --border: #2d2f36;
+  --text: #e4e5e9;
+  --text-dim: #9a9ca5;
+  --text-faint: #6b6e78;
+  --accent: #4c9eff;
+  --accent-strong: #2f7fe0;
+  --danger: #ff6b6b;
+  --select: rgba(76, 158, 255, 0.22);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-button);
+  border: 1px solid #3a3d46;
+  border-radius: 6px;
+  padding: 4px 11px;
+  cursor: default;
+  white-space: nowrap;
+}
+button:hover:not(:disabled) {
+  background: var(--bg-button-hover);
+}
+button:disabled {
+  opacity: 0.45;
+}
+button.primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: #fff;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+}
+button.danger {
+  color: var(--danger);
+}
+button.link {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  color: var(--accent);
+}
+button.link:disabled {
+  color: var(--text);
+  opacity: 1;
+}
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Layout */
+
+.app {
+  display: grid;
+  grid-template-rows: 46px 1fr 24px;
+  height: 100%;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 84px; /* room for the window buttons */
+  background: var(--bg-bar);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+  min-width: 0;
+}
+.header button,
+.header-path,
+.header-selected {
+  -webkit-app-region: no-drag;
+}
+.header-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.header-spacer {
+  flex: 1;
+}
+.header-path,
+.header-selected {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 34vw;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.body {
+  min-height: 0;
+  min-width: 0;
+}
+
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  background: var(--bg-bar);
+  border-top: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.notice {
+  color: #ffb86b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notice button {
+  margin-left: 8px;
+  font-size: 11.5px;
+}
+
+/* Welcome and scanning */
+
+.welcome,
+.scanning {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+}
+.welcome h1 {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.welcome p,
+.scanning p {
+  color: var(--text-dim);
+  margin: 0;
+  max-width: 520px;
+}
+.welcome-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.welcome-actions button {
+  padding: 7px 16px;
+}
+.error {
+  color: var(--danger) !important;
+  margin-top: 16px !important;
+}
+.scanning h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 10px 0 2px;
+}
+.scanning button {
+  margin-top: 16px;
+}
+.scanning-current {
+  font-size: 11.5px;
+  color: var(--text-faint) !important;
+  max-width: 70vw !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #2e3038;
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Panes */
+
+.panes {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+}
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-pane);
+}
+.pane-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 30px;
+  flex: none;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.splitter {
+  background: var(--border);
+  cursor: col-resize;
+  border-left: 2px solid var(--bg);
+  border-right: 2px solid var(--bg);
+}
+.splitter:hover {
+  background: var(--accent);
+}
+
+.segmented {
+  display: flex;
+}
+.segmented button {
+  font-size: 11.5px;
+  padding: 1px 9px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-dim);
+}
+.segmented button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.segmented button:last-child {
+  border-radius: 0 5px 5px 0;
+  border-left: none;
+}
+.segmented button.on {
+  background: var(--bg-button-hover);
+  color: var(--text);
+}
+
+.breadcrumbs {
+  justify-content: flex-start;
+}
+.breadcrumbs button {
+  font-size: 12px;
+}
+.crumb-sep {
+  color: var(--text-faint);
+  margin: 0 3px;
+}
+.crumb-size {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text-faint);
+}
+
+/* Tree */
+
+.tree {
+  flex: 1;
+  overflow: auto;
+  outline: none;
+  min-height: 0;
+}
+.tree-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px 76px;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  white-space: nowrap;
+}
+.tree-row:hover {
+  background: var(--bg-hover);
+}
+.tree-row.selected {
+  background: var(--select);
+}
+.tree:focus .tree-row.selected {
+  background: rgba(76, 158, 255, 0.34);
+}
+.tree-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tree-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kind-file .tree-label {
+  color: var(--text-dim);
+}
+.kind-rest .tree-label {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.chevron {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 10px;
+  transition: transform 0.12s;
+}
+.chevron.open {
+  transform: rotate(90deg);
+}
+.chevron.hidden {
+  visibility: hidden;
+}
+.icon {
+  width: 14px;
+  height: 11px;
+  flex: none;
+  border-radius: 2px;
+  margin-right: 3px;
+}
+.icon-dir {
+  background: #5a8fd6;
+  clip-path: polygon(0 0, 40% 0, 50% 18%, 100% 18%, 100% 100%, 0 100%);
+}
+.icon-file {
+  width: 10px;
+  height: 12px;
+  margin: 0 5px 0 2px;
+  background: #7d818c;
+  clip-path: polygon(0 0, 65% 0, 100% 30%, 100% 100%, 0 100%);
+}
+.icon-rest {
+  background: repeating-linear-gradient(135deg, #3a3d46 0 2px, transparent 2px 4px);
+}
+.tree-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: #2a2c33;
+  overflow: hidden;
+}
+.tree-bar span {
+  display: block;
+  height: 100%;
+  background: #4a7fc4;
+}
+.tree-size {
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+/* Treemap */
+
+.treemap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.treemap canvas {
+  display: block;
+}
+.tooltip {
+  position: absolute;
+  pointer-events: none;
+  max-width: 260px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(14, 15, 18, 0.94);
+  border: 1px solid #353841;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+}
+.tooltip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tooltip-meta {
+  color: var(--text-dim);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+/* Context menu */
+
+.context-menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 180px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: #24262c;
+  border: 1px solid #3a3d46;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.context-menu button {
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 10px;
+}
+.context-menu button:hover:not(:disabled) {
+  background: var(--accent-strong);
+  color: #fff;
+}
