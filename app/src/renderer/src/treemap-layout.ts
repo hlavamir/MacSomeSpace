@@ -10,41 +10,56 @@ export interface Rect {
   level: number
   /** True when the folder's name strip is drawn and its children sit below it. */
   header: boolean
+  /**
+   * Which top-level item of the zoomed folder this sits in, by size rank
+   * (0 = biggest); picks the color family. -1 for the zoomed folder itself.
+   */
+  branch: number
 }
 
-export const HEADER = 16
-const PAD = 2
-/** Below this size a folder is drawn as a single block. */
-const MIN_NEST = 14
+export const HEADER = 22
+/** Space between a folder's edge and its contents. */
+const PAD = 4
+/** Below this size a folder is drawn as a single tile. */
+const MIN_NEST = 18
 /** Below this size nothing is drawn. */
 const MIN_DRAW = 1
 
 /**
  * Nested squarified treemap: every folder is a box with a name strip on top,
- * its contents laid out inside it, level by level.
+ * its contents laid out inside it, level by level. The zoomed folder itself has
+ * no strip (the breadcrumbs above name it); its contents fill the whole area.
  * Rects come out parents first, so the last rect containing a point is the deepest.
  */
 export function layoutTreemap(focus: Node, width: number, height: number): Rect[] {
   const out: Rect[] = []
-  const stack: Rect[] = [{ node: focus, x: 0, y: 0, w: width, h: height, level: 0, header: false }]
+  const stack: Rect[] = [{ node: focus, x: 0, y: 0, w: width, h: height, level: 0, header: false, branch: -1 }]
   while (stack.length) {
     const r = stack.pop()!
     if (r.w < MIN_DRAW || r.h < MIN_DRAW) continue
     const n = r.node
-    const nest = n.kind === 'dir' && n.children.length > 0 && r.w >= MIN_NEST + 2 * PAD && r.h >= HEADER + MIN_NEST
-    r.header = nest
+    const isRoot = r.level === 0
+    const hasKids = n.kind === 'dir' && n.children.length > 0
+    const nest = hasKids && (isRoot || (r.w >= MIN_NEST + 2 * PAD && r.h >= HEADER + MIN_NEST))
+    r.header = nest && !isRoot
     out.push(r)
     if (!nest) continue
-    const ix = r.x + PAD
-    const iy = r.y + HEADER
-    const iw = r.w - 2 * PAD
-    const ih = r.h - HEADER - PAD
+    const top = isRoot ? PAD : HEADER
     const kids = n.children.filter((c) => c.size > 0)
-    const placed = squarify(kids, ix, iy, iw, ih)
+    const placed = squarify(kids, r.x + PAD, r.y + top, r.w - 2 * PAD, r.h - top - PAD)
     // Push in reverse so the stack pops them biggest-first (parents still precede children).
     for (let i = placed.length - 1; i >= 0; i--) {
       const p = placed[i]
-      stack.push({ node: p.node, x: p.x, y: p.y, w: p.w, h: p.h, level: r.level + 1, header: false })
+      stack.push({
+        node: p.node,
+        x: p.x,
+        y: p.y,
+        w: p.w,
+        h: p.h,
+        level: r.level + 1,
+        header: false,
+        branch: isRoot ? i : r.branch
+      })
     }
   }
   return out
@@ -58,6 +73,7 @@ interface Placed {
   h: number
 }
 
+/** Placed items come back biggest first. */
 function squarify(items: Node[], x: number, y: number, w: number, h: number): Placed[] {
   const out: Placed[] = []
   if (w <= 0 || h <= 0 || items.length === 0) return out

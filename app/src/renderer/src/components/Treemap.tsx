@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { tileColors, type Palette } from '../palettes'
 import { formatBytes, percent, type Node } from '../tree'
 import { HEADER, layoutTreemap, type Rect } from '../treemap-layout'
 
@@ -6,35 +8,39 @@ interface Props {
   focus: Node
   version: number
   selected: Node | null
+  palette: Palette
   onSelect(node: Node): void
   onZoom(node: Node): void
   onContextMenu(node: Node, x: number, y: number): void
 }
 
-const FONT = '11px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif'
-const ACCENT = '#4c9eff'
+const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif'
+const FONT_TITLE = `600 11px ${SANS}`
+const FONT_NAME = `500 11px ${SANS}`
+const FONT_META = `400 10.5px ${SANS}`
+const BACKGROUND = '#1b1c20'
+/** Half the gutter between neighbouring tiles. */
+const GAP = 1
 
-function dirColor(level: number): string {
-  const hue = (212 + level * 38) % 360
-  return `hsl(${hue} 32% ${Math.min(17 + level * 3, 32)}%)`
-}
-
-function fileColor(level: number): string {
-  const hue = (212 + (level - 1) * 38) % 360
-  return `hsl(${hue} 42% 40%)`
-}
-
-export default function Treemap({ focus, version, selected, onSelect, onZoom, onContextMenu }: Props): ReactNode {
+export default function Treemap(props: Props): ReactNode {
+  const { focus, version, selected, palette, onSelect, onZoom, onContextMenu } = props
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const layerRef = useRef<HTMLCanvasElement | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [hover, setHover] = useState<{ rect: Rect; x: number; y: number } | null>(null)
 
-  useEffect(() => {
+  // Resize and redraw before the browser paints, so dragging the splitter never
+  // shows a blank or stale frame. ResizeObserver reports at most once per frame.
+  useLayoutEffect(() => {
     const el = wrapRef.current
     if (!el) return
-    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+    const measure = (): void => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      flushSync(() => setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h })))
+    }
+    const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -47,8 +53,8 @@ export default function Treemap({ focus, version, selected, onSelect, onZoom, on
 
   useEffect(() => setHover(null), [rects])
 
-  // Draw every box once into an offscreen layer; hover and selection go on top.
-  useEffect(() => {
+  // Draw every tile once into an offscreen layer; hover and selection go on top.
+  useLayoutEffect(() => {
     const dpr = window.devicePixelRatio || 1
     const layer = layerRef.current ?? document.createElement('canvas')
     layerRef.current = layer
@@ -57,41 +63,52 @@ export default function Treemap({ focus, version, selected, onSelect, onZoom, on
     const ctx = layer.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.fillStyle = '#121316'
+    ctx.fillStyle = BACKGROUND
     ctx.fillRect(0, 0, size.w, size.h)
-    ctx.font = FONT
     ctx.textBaseline = 'middle'
-    const hatch = hatchPattern(ctx)
-    for (const r of rects) drawRect(ctx, r, hatch)
-  }, [rects, size.w, size.h])
+    ctx.textAlign = 'left'
+    for (const r of rects) drawTile(ctx, r, palette)
+  }, [rects, size.w, size.h, palette])
 
-  useEffect(() => {
+  // Copy the layer to the screen and add hover and selection. Runs before paint.
+  useLayoutEffect(() => {
     const canvas = canvasRef.current
     const layer = layerRef.current
     if (!canvas || !layer) return
     const dpr = window.devicePixelRatio || 1
-    canvas.width = layer.width
-    canvas.height = layer.height
+    if (canvas.width !== layer.width) canvas.width = layer.width
+    if (canvas.height !== layer.height) canvas.height = layer.height
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.drawImage(layer, 0, 0)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    if (hover) {
-      const r = hover.rect
-      ctx.fillStyle = 'rgba(255,255,255,0.10)'
-      ctx.fillRect(r.x, r.y, r.w, r.h)
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)'
+    if (hover && hover.rect.level > 0) {
+      const g = geometry(hover.rect)
+      ctx.beginPath()
+      ctx.roundRect(g.x, g.y, g.w, g.h, g.radius)
+      ctx.fillStyle = 'rgba(255,255,255,0.09)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'
       ctx.lineWidth = 1
-      ctx.strokeRect(r.x + 0.5, r.y + 0.5, Math.max(0, r.w - 1), Math.max(0, r.h - 1))
+      ctx.beginPath()
+      ctx.roundRect(g.x + 0.5, g.y + 0.5, Math.max(0, g.w - 1), Math.max(0, g.h - 1), g.radius)
+      ctx.stroke()
     }
-    const sel = selected ? rects.find((r) => r.node === selected) : undefined
+    const sel = selected ? rects.find((r) => r.node === selected && r.level > 0) : undefined
     if (sel) {
-      ctx.strokeStyle = ACCENT
+      const g = geometry(sel)
+      ctx.save()
+      ctx.shadowColor = 'rgba(255,255,255,0.45)'
+      ctx.shadowBlur = 10
+      ctx.strokeStyle = '#ffffff'
       ctx.lineWidth = 2
-      ctx.strokeRect(sel.x + 1, sel.y + 1, Math.max(0, sel.w - 2), Math.max(0, sel.h - 2))
+      ctx.beginPath()
+      ctx.roundRect(g.x + 1, g.y + 1, Math.max(0, g.w - 2), Math.max(0, g.h - 2), g.radius)
+      ctx.stroke()
+      ctx.restore()
     }
-  }, [rects, hover, selected, size.w, size.h])
+  }, [rects, hover, selected, size.w, size.h, palette])
 
   const hit = (e: MouseEvent<HTMLCanvasElement>): Rect | null => {
     const box = e.currentTarget.getBoundingClientRect()
@@ -104,13 +121,12 @@ export default function Treemap({ focus, version, selected, onSelect, onZoom, on
     return null
   }
 
-  const tip = hover && tooltipText(hover.rect.node, focus)
+  const tip = hover && hover.rect.level > 0 ? tooltipText(hover.rect.node, focus) : null
 
   return (
     <div className="treemap" ref={wrapRef}>
       <canvas
         ref={canvasRef}
-        style={{ width: size.w, height: size.h }}
         onMouseMove={(e) => {
           const r = hit(e)
           const box = e.currentTarget.getBoundingClientRect()
@@ -135,8 +151,8 @@ export default function Treemap({ focus, version, selected, onSelect, onZoom, on
         <div
           className="tooltip"
           style={{
-            left: Math.min(hover.x + 14, size.w - 260),
-            top: hover.y + 18 > size.h - 60 ? hover.y - 56 : hover.y + 18
+            left: Math.max(4, Math.min(hover.x + 14, size.w - 264)),
+            top: hover.y + 18 > size.h - 60 ? hover.y - 58 : hover.y + 18
           }}
         >
           <div className="tooltip-name">{tip.name}</div>
@@ -148,77 +164,100 @@ export default function Treemap({ focus, version, selected, onSelect, onZoom, on
 }
 
 function tooltipText(n: Node, focus: Node): { name: string; meta: string } {
-  const rel = n === focus || n.kind === 'rest' ? n.name : n.path.slice(focus.path.length).replace(/^\//, '')
+  const rel = n.kind === 'rest' ? n.name : n.path.slice(focus.path.length).replace(/^\//, '')
   let meta = `${formatBytes(n.size)} · ${percent(n.size, focus.size)} of ${focus.parent ? focus.name : 'scan'}`
   if (n.kind === 'dir') meta += ` · ${n.files.toLocaleString('en-US')} files`
-  return { name: n.parent ? rel : n.path, meta }
+  return { name: rel, meta }
 }
 
-function drawRect(ctx: CanvasRenderingContext2D, r: Rect, hatch: CanvasPattern | null): void {
-  const { x, y, w, h, node, level } = r
-  if (node.kind === 'rest') {
-    ctx.fillStyle = '#25262b'
-    ctx.fillRect(x, y, w, h)
-    if (hatch) {
-      ctx.fillStyle = hatch
-      ctx.fillRect(x, y, w, h)
-    }
-  } else if (node.kind === 'file') {
-    ctx.fillStyle = fileColor(level)
-    ctx.fillRect(x, y, w, h)
-    // A soft top-left highlight gives each file block some depth.
-    if (w > 4 && h > 4) {
-      ctx.fillStyle = 'rgba(255,255,255,0.06)'
-      ctx.fillRect(x, y, w, Math.min(h, 3))
-    }
+/** Where a tile is drawn: its layout box minus the gutter, with rounded corners. */
+function geometry(r: Rect): { x: number; y: number; w: number; h: number; radius: number } {
+  const w = Math.max(0, r.w - 2 * GAP)
+  const h = Math.max(0, r.h - 2 * GAP)
+  const max = r.header ? 7 : 5
+  return { x: r.x + GAP, y: r.y + GAP, w, h, radius: Math.max(0, Math.min(max, w / 3, h / 3)) }
+}
+
+function drawTile(ctx: CanvasRenderingContext2D, r: Rect, palette: Palette): void {
+  if (r.level === 0) return // the zoomed folder is the background
+  const g = geometry(r)
+  if (g.w < 0.5 || g.h < 0.5) return
+  const n = r.node
+  const c = tileColors(palette, r.branch, r.level, n.id)
+
+  let fill: string
+  let text: string
+  let meta: string
+  if (n.kind === 'rest') {
+    fill = c.rest
+    text = c.restText
+    meta = c.restText
+  } else if (n.kind === 'file') {
+    fill = c.file
+    text = c.fileText
+    meta = c.fileMeta
+  } else if (r.header) {
+    fill = c.folder
+    text = c.folderTitle
+    meta = c.folderMeta
   } else {
-    ctx.fillStyle = dirColor(level)
-    ctx.fillRect(x, y, w, h)
-    if (r.header) {
-      ctx.fillStyle = 'rgba(255,255,255,0.05)'
-      ctx.fillRect(x, y, w, HEADER)
-    }
-  }
-  if (w >= 2 && h >= 2) {
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)'
-    ctx.lineWidth = 1
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+    fill = c.closedFolder
+    text = c.lightText
+    meta = c.lightMeta
   }
 
-  // Labels: folders in their name strip, files and blocks centred when they fit.
-  const label = node.parent ? node.name : node.path
-  const sizeText = formatBytes(node.size)
+  ctx.fillStyle = fill
+  if (g.radius < 1) {
+    ctx.fillRect(g.x, g.y, g.w, g.h)
+  } else {
+    ctx.beginPath()
+    ctx.roundRect(g.x, g.y, g.w, g.h, g.radius)
+    ctx.fill()
+  }
+
+  const name = n.name
+  const sizeText = formatBytes(n.size)
   if (r.header) {
-    if (w > 30) {
-      ctx.fillStyle = 'rgba(255,255,255,0.88)'
+    // Folder: name on the left of its title strip, size on the right when there's room.
+    if (g.w < 40) return
+    const mid = r.y + HEADER / 2 + 0.5
+    ctx.font = FONT_META
+    const sizeW = ctx.measureText(sizeText).width
+    ctx.font = FONT_TITLE
+    const nameW = ctx.measureText(name).width
+    ctx.fillStyle = text
+    if (nameW + sizeW + 24 <= g.w) {
+      ctx.fillText(name, g.x + 8, mid)
+      ctx.font = FONT_META
+      ctx.fillStyle = meta
+      ctx.textAlign = 'right'
+      ctx.fillText(sizeText, g.x + g.w - 8, mid)
       ctx.textAlign = 'left'
-      drawFitted(ctx, `${label}  ${sizeText}`, label, x + 5, y + HEADER / 2 + 0.5, w - 10)
-    }
-  } else if (w > 36 && h > 16) {
-    ctx.fillStyle = node.kind === 'rest' ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.82)'
-    ctx.textAlign = 'center'
-    const cx = x + w / 2
-    if (h > 32 && ctx.measureText(sizeText).width <= w - 8) {
-      drawFitted(ctx, label, label, cx, y + h / 2 - 7, w - 8)
-      ctx.fillStyle = 'rgba(255,255,255,0.5)'
-      ctx.fillText(sizeText, cx, y + h / 2 + 7)
     } else {
-      drawFitted(ctx, label, label, cx, y + h / 2, w - 8)
+      drawFitted(ctx, name, g.x + 8, mid, g.w - 16)
     }
-  }
-}
-
-/** Draw `full` if it fits, else `short` truncated with an ellipsis. */
-function drawFitted(ctx: CanvasRenderingContext2D, full: string, short: string, x: number, y: number, maxW: number): void {
-  if (maxW <= 8) return
-  if (ctx.measureText(full).width <= maxW) {
-    ctx.fillText(full, x, y)
     return
   }
-  let text = short
+  // Tile: name and size in the top-left corner.
+  if (g.w < 44 || g.h < 22) return
+  ctx.font = FONT_NAME
+  ctx.fillStyle = text
+  const shown = drawFitted(ctx, name, g.x + 7, g.y + 12, g.w - 14)
+  if (shown && g.h >= 38) {
+    ctx.font = FONT_META
+    if (ctx.measureText(sizeText).width <= g.w - 14) {
+      ctx.fillStyle = meta
+      ctx.fillText(sizeText, g.x + 7, g.y + 26)
+    }
+  }
+}
+
+/** Draw text, truncated with an ellipsis to fit; nothing when too little would show. */
+function drawFitted(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number): boolean {
+  if (maxW <= 8) return false
   if (ctx.measureText(text).width <= maxW) {
     ctx.fillText(text, x, y)
-    return
+    return true
   }
   let lo = 0
   let hi = text.length
@@ -228,22 +267,7 @@ function drawFitted(ctx: CanvasRenderingContext2D, full: string, short: string, 
     else hi = mid - 1
   }
   // Too few letters left to be readable: better no label than "p…".
-  if (lo < Math.min(5, text.length)) return
-  text = text.slice(0, lo) + '…'
-  ctx.fillText(text, x, y)
-}
-
-function hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
-  const tile = document.createElement('canvas')
-  tile.width = 8
-  tile.height = 8
-  const t = tile.getContext('2d')
-  if (!t) return null
-  t.strokeStyle = 'rgba(255,255,255,0.06)'
-  t.lineWidth = 1
-  t.beginPath()
-  t.moveTo(0, 8)
-  t.lineTo(8, 0)
-  t.stroke()
-  return ctx.createPattern(tile, 'repeat')
+  if (lo < Math.min(5, text.length)) return false
+  ctx.fillText(text.slice(0, lo) + '…', x, y)
+  return true
 }

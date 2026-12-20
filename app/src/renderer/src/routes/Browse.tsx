@@ -3,6 +3,7 @@ import { Navigate, useSearchParams } from 'react-router'
 import ContextMenu, { type MenuItem, type MenuState } from '../components/ContextMenu'
 import Treemap from '../components/Treemap'
 import TreeView from '../components/TreeView'
+import { PALETTES, paletteById, swatches, type PaletteId } from '../palettes'
 import { useScan } from '../scan-context'
 import { ancestors, formatBytes, formatCount, isAncestor, resolvePath, type Node, type SortKey } from '../tree'
 
@@ -12,6 +13,12 @@ export default function Browse(): ReactNode {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('size')
   const [leftWidth, setLeftWidth] = useState(380)
+  const [paletteId, setPaletteId] = useState<string | null>(() => localStorage.getItem('mss.palette'))
+  const palette = paletteById(paletteId)
+  const choosePalette = (id: PaletteId): void => {
+    localStorage.setItem('mss.palette', id)
+    setPaletteId(id)
+  }
 
   const focusParam = params.get('focus')
   // `version` is a dependency because deletes edit the tree in place.
@@ -122,11 +129,28 @@ export default function Browse(): ReactNode {
             </span>
           ))}
           <span className="crumb-size">{formatBytes(focus.size)}</span>
+          <div className="palette-switch" role="radiogroup" aria-label="Colors">
+            {PALETTES.map((p) => (
+              <button
+                key={p.id}
+                role="radio"
+                aria-checked={p.id === palette.id}
+                className={p.id === palette.id ? 'on' : ''}
+                title={p.name}
+                onClick={() => choosePalette(p.id)}
+              >
+                {swatches(p).map((c) => (
+                  <span key={c} className="swatch" style={{ background: c }} />
+                ))}
+              </button>
+            ))}
+          </div>
         </div>
         <Treemap
           focus={focus}
           version={version}
           selected={selected}
+          palette={palette}
           onSelect={select}
           onZoom={zoom}
           onContextMenu={showMenu}

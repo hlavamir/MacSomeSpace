@@ -7,6 +7,7 @@ schema_version: "1.4.0"
 history:
   - "2026-12-20 17:53 Hlava Miroslav"
   - "2026-12-20 19:31 Hlava Miroslav"
+  - "2026-12-20 19:53 Hlava Miroslav"
 ---
 
 # MacSomeSpace app
@@ -22,6 +23,8 @@ history:
 - After a delete the UI removes the item and shrinks its parents' totals in place, with no rescan.
 - How sizes are measured: [Disk usage measurement](../concepts/disk-usage-measurement.md).
 - Treemap drawn on a canvas (squarified layout, `app/src/renderer/src/treemap-layout.ts`); the tree list is virtualized, so large folders stay fast.
+- Treemap look: flat tiles with slightly rounded corners and 2 px gaps, no borders. Each top-level item of the zoomed folder gets its own hue, and everything inside it uses tints of that hue. Three palettes (Aurora, Ember, Slate; `palettes.ts`, OKLCH colors) are picked with a switcher in the treemap's top bar; the choice is kept in `localStorage`.
+- No flicker on resize: the treemap redraws inside its ResizeObserver callback (`flushSync`) before the browser paints, and the canvas always fills its pane. Checked: 20 of 20 resize frames in sync, about 8 ms per redraw on ~/Repositories.
 
 **Standalone build.** `build.command` at the repository root makes `dist/MacSomeSpace.app` (about 270 MB, mostly Electron): it builds the UI, turns the scanner into a self-contained binary with PyInstaller (`Contents/Resources/scanner`, 16 MB), packages with @electron/packager and signs ad hoc. The packaged app runs that binary; development runs `backend/scanner.py` with the system Python. Builds for the building Mac's processor only; no Developer ID signing or notarization, so it's meant for this Mac (2026-12-20).
 
@@ -29,4 +32,5 @@ history:
 
 ## History
 
+- 2026-12-20 → 2026-12-20: treemap drawn Windows-98 style (1 px black borders, rainbow colors by depth); now flat, rounded, one hue per top-level item
 - 2026-12-20 → 2026-12-20: runnable only from source with the system Python; now also as a standalone .app (build.command)
