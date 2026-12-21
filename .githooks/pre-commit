@@ -1,0 +1,43 @@
+#!/bin/sh
+# Bumps the MacSomeSpace app version (app/package.json) on every commit that
+# changes what ships in the app, unless the version was already changed.
+#
+#   fix or small change   nothing to do: this hook raises the patch number (1.0.4 -> 1.0.5)
+#   feature               first run `npm version minor --no-git-tag-version` in app/
+#                         (1.0.5 -> 1.1.0); the hook then sees the change and leaves it
+#   skip once             SKIP_VERSION_BUMP=1 git commit ...
+#
+# Turned on per clone with: git config core.hooksPath .githooks
+
+[ -n "$SKIP_VERSION_BUMP" ] && exit 0
+
+# A merge keeps the version it brings.
+[ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ] && exit 0
+
+# Only changes to what ships in the app count, not the wiki or docs.
+if [ -z "$(git diff --cached --name-only -- app/src app/backend app/resources \
+  app/electron.vite.config.ts build.command)" ]; then
+  exit 0
+fi
+
+version_of() { sed -n 's/^  "version": "\(.*\)",$/\1/p' | head -n 1; }
+before=$(git show HEAD:app/package.json 2>/dev/null | version_of)
+staged=$(git show :app/package.json 2>/dev/null | version_of)
+[ -z "$before" ] || [ -z "$staged" ] && exit 0
+[ "$before" != "$staged" ] && exit 0   # already bumped by hand
+
+# The bump rewrites app/package.json and its lockfile and stages them, so they
+# must not hold other changes that aren't meant for this commit.
+if ! git diff --quiet -- app/package.json app/package-lock.json; then
+  echo "pre-commit: app/package.json has unstaged changes; stage them or bump the version by hand." >&2
+  exit 1
+fi
+
+PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+root=$(git rev-parse --show-toplevel)
+if ! next=$(cd "$root/app" && npm version patch --no-git-tag-version 2>&1); then
+  echo "pre-commit: could not bump the version: $next" >&2
+  exit 1
+fi
+git add app/package.json app/package-lock.json
+echo "pre-commit: app version $before -> ${next#v}"

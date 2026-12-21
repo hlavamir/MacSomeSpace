@@ -12,6 +12,7 @@ history:
   - "2026-12-21 10:52 Hlava Miroslav"
   - "2026-12-21 11:08 Hlava Miroslav"
   - "2026-12-21 12:10 Hlava Miroslav"
+  - "2026-12-21 12:40 Hlava Miroslav"
 ---
 
 # MacSomeSpace app
@@ -37,6 +38,8 @@ Why files and not something else: on a home-folder scan (574 GB, 4.1 M files, 39
 Checked on the home folder: results from 2.5 s on, a selection made mid-scan survived every snapshot and the rescan, and the rescan's line showed 8% at 6 s and 38% at 16 s. Snapshots make the scan about 6% slower (41.4 s vs 38.9 s).
 
 A scanner fix from the same test: a read error partway through listing a folder (a stale Google Drive handle) used to kill one of the 8 worker threads. Enough of those and the scan would hang. Now the folder keeps what was read and counts as unreadable.
+
+**Version (2026-12-21).** Versions follow semver and started at 1.0.4 (Miro's choice). The version is in `app/package.json`; the status bar shows it on the right, and the packager puts it in the .app's Info.plist. A pre-commit hook (`.githooks/pre-commit`, turned on with `git config core.hooksPath .githooks`) bumps the patch number on any commit that changes the app and doesn't already change the version. A feature gets a minor bump by hand first (`npm version minor --no-git-tag-version`). Wiki-only commits and merges aren't bumped, and `SKIP_VERSION_BUMP=1` skips one commit. The hook refuses to commit when package.json has unstaged edits, so it never stages them by accident. Tested in a scratch clone: fix → patch, wiki → none, hand-bumped feature → kept, skip → none, unstaged package.json → refused.
 
 **Standalone build.** `build.command` at the repository root makes `dist/MacSomeSpace.app` (about 270 MB, mostly Electron): it builds the UI, turns the scanner into a self-contained binary with PyInstaller (`Contents/Resources/scanner`, 16 MB), packages with @electron/packager and signs ad hoc. The packaged app runs that binary; development runs `backend/scanner.py` with the system Python. Builds for the building Mac's processor only; no Developer ID signing or notarization, so it's meant for this Mac (2026-12-20).
 

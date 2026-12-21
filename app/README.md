@@ -11,6 +11,10 @@ npm run build && npm start   # production build
 npm run typecheck
 ```
 
+## Version
+
+The version lives in `package.json` (now 1.0.4) and shows on the right of the status bar and in the built app's Finder info. A git hook bumps it: every commit that changes the app (`src/`, `backend/`, `resources/`, the build files) raises the patch number, unless the version was already changed in that commit. For a new feature, run `npm version minor --no-git-tag-version` here first. To skip once: `SKIP_VERSION_BUMP=1 git commit …`. Turn the hook on in a fresh clone with `git config core.hooksPath .githooks`.
+
 ## Build a standalone app
 
 Double-click `build.command` at the top of the repository (or run `./build.command`). It writes `dist/MacSomeSpace.app`, which runs without Node or Python: the scanner is bundled as a self-contained binary built with PyInstaller (`Contents/Resources/scanner`). The build needs Node and Python 3.9+ and, the first time, internet access. It builds for this Mac's processor and signs the app ad hoc, which is enough to run it on this Mac; sharing it with other Macs would need a Developer ID signature and notarization. Intermediate files go to `app/build/`.

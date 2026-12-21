@@ -192,6 +192,24 @@ button:focus-visible {
   white-space: nowrap;
   overflow: hidden;
 }
+.status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.version {
+  flex: none;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .notice {
   color: #ffb86b;
   overflow: hidden;

@@ -23,15 +23,20 @@ export default function StatusBar(): ReactNode {
 
   return (
     <footer className="statusbar">
-      <span>{text}</span>
-      {notice && (
-        <span className="notice">
-          {notice}
-          <button className="link" onClick={dismissNotice}>
-            Dismiss
-          </button>
+      <span className="status-text">{text}</span>
+      <span className="status-right">
+        {notice && (
+          <span className="notice">
+            {notice}
+            <button className="link" onClick={dismissNotice}>
+              Dismiss
+            </button>
+          </span>
+        )}
+        <span className="version" title="MacSomeSpace version">
+          v{__APP_VERSION__}
         </span>
-      )}
+      </span>
     </footer>
   )
 }
