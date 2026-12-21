@@ -22,6 +22,7 @@ For development: Node 20+ and Python 3.9+ (standard library only). The app looks
 - `backend/scanner.py` — the Python scanner. `python3 backend/scanner.py scan <folder>` prints JSON lines (progress, then the result tree). Sizes are allocated bytes on disk, hard links counted once; items under 1/20000 of the total are folded into one "N smaller items" entry per folder.
 - `src/main/` — Electron main process: runs the scanner, folder picker, Open in Finder, Move to Trash (with a confirmation, only inside the scanned folder).
 - `src/preload/` — the `window.api` bridge.
+- `resources/` — the app icon (`icon.svg`, `icon.png`, `icon.icns`), drawn by `scripts/make-icon.cjs`; run `npm run icon` after changing its design.
 - `src/renderer/` — React UI: `routes/Welcome.tsx`, `routes/Browse.tsx`, `components/TreeView.tsx` (virtualized tree), `components/Treemap.tsx` + `treemap-layout.ts` (canvas, nested squarified treemap).
 
 ## Using it

@@ -21,10 +21,10 @@ export const PALETTES: Palette[] = [
   { id: 'slate', name: 'Slate', hues: [250, 200, 280, 225, 185, 265, 215, 240], chroma: 0.045, fileL: 0.7 }
 ]
 
-export const DEFAULT_PALETTE: PaletteId = 'aurora'
+export const DEFAULT_PALETTE: PaletteId = 'ember'
 
 export function paletteById(id: string | null): Palette {
-  return PALETTES.find((p) => p.id === id) ?? PALETTES[0]
+  return PALETTES.find((p) => p.id === id) ?? PALETTES.find((p) => p.id === DEFAULT_PALETTE)!
 }
 
 export function hueOf(p: Palette, branch: number): number {
@@ -38,15 +38,19 @@ export function tileColors(p: Palette, branch: number, level: number, salt: numb
   const c = p.chroma
   const depth = Math.min(Math.max(level - 1, 0), 5)
   // Small lightness differences between neighbouring files, so they don't merge.
-  const jitter = ((salt % 7) - 3) * 0.012
+  const jitter = ((salt % 5) - 2) * 0.008
+  const frameL = 0.255 + depth * 0.028
+  const frameC = (0.012 + c * 0.2).toFixed(3)
   return {
-    folder: `oklch(${(0.255 + depth * 0.028).toFixed(3)} ${(0.012 + c * 0.2).toFixed(3)} ${h})`,
+    folder: `oklch(${frameL.toFixed(3)} ${frameC} ${h})`,
     folderTitle: `oklch(0.93 ${(c * 0.35).toFixed(3)} ${h})`,
     folderMeta: `oklch(0.74 ${(c * 0.35).toFixed(3)} ${h})`,
     closedFolder: `oklch(${(p.fileL - 0.16).toFixed(3)} ${(c * 0.75).toFixed(3)} ${h})`,
-    file: `oklch(${(p.fileL + jitter).toFixed(3)} ${c} ${h})`,
-    fileText: `oklch(0.22 ${(c * 0.4).toFixed(3)} ${h})`,
-    fileMeta: `oklch(0.22 ${(c * 0.4).toFixed(3)} ${h} / 0.62)`,
+    // Files take the folder frames' muted tone, so they sit in the grid like
+    // folders do; color marks folders, which are what can be opened up.
+    file: `oklch(${(frameL + 0.055 + jitter).toFixed(3)} ${frameC} ${h})`,
+    fileText: `oklch(0.86 ${(c * 0.3).toFixed(3)} ${h})`,
+    fileMeta: `oklch(0.7 ${(c * 0.3).toFixed(3)} ${h})`,
     lightText: `oklch(0.95 ${(c * 0.2).toFixed(3)} ${h})`,
     lightMeta: `oklch(0.95 ${(c * 0.2).toFixed(3)} ${h} / 0.6)`,
     rest: `oklch(0.3 0.008 ${h})`,

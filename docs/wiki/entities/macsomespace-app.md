@@ -2,12 +2,15 @@
 title: "MacSomeSpace app"
 type: entity
 created: 2026-12-20
-modified: 2026-12-20
+modified: 2026-12-21
 schema_version: "1.4.0"
 history:
   - "2026-12-20 17:53 Hlava Miroslav"
   - "2026-12-20 19:31 Hlava Miroslav"
   - "2026-12-20 19:53 Hlava Miroslav"
+  - "2026-12-21 10:40 Hlava Miroslav"
+  - "2026-12-21 10:52 Hlava Miroslav"
+  - "2026-12-21 11:08 Hlava Miroslav"
 ---
 
 # MacSomeSpace app
@@ -23,14 +26,17 @@ history:
 - After a delete the UI removes the item and shrinks its parents' totals in place, with no rescan.
 - How sizes are measured: [Disk usage measurement](../concepts/disk-usage-measurement.md).
 - Treemap drawn on a canvas (squarified layout, `app/src/renderer/src/treemap-layout.ts`); the tree list is virtualized, so large folders stay fast.
-- Treemap look: flat tiles with slightly rounded corners and 2 px gaps, no borders. Each top-level item of the zoomed folder gets its own hue, and everything inside it uses tints of that hue. Three palettes (Aurora, Ember, Slate; `palettes.ts`, OKLCH colors) are picked with a switcher in the treemap's top bar; the choice is kept in `localStorage`.
+- Treemap look: flat tiles with slightly rounded corners and 2 px gaps, no borders. Each top-level item of the zoomed folder gets its own hue, and everything inside it uses tints of that hue. Files are drawn in the muted tone of the folder frames, so only folders are colored (2026-12-21); bright files filled their whole box and looked bigger than folders of the same size, which lose space to their frame and name strip. Three palettes (Aurora, Ember, Slate; `palettes.ts`, OKLCH colors) are picked with a switcher in the treemap's top bar; the choice is kept in `localStorage`. Ember is the default when nothing has been picked (`DEFAULT_PALETTE`, since 2026-12-21; was Aurora).
 - No flicker on resize: the treemap redraws inside its ResizeObserver callback (`flushSync`) before the browser paints, and the canvas always fills its pane. Checked: 20 of 20 resize frames in sync, about 8 ms per redraw on ~/Repositories.
 
 **Standalone build.** `build.command` at the repository root makes `dist/MacSomeSpace.app` (about 270 MB, mostly Electron): it builds the UI, turns the scanner into a self-contained binary with PyInstaller (`Contents/Resources/scanner`, 16 MB), packages with @electron/packager and signs ad hoc. The packaged app runs that binary; development runs `backend/scanner.py` with the system Python. Builds for the building Mac's processor only; no Developer ID signing or notarization, so it's meant for this Mac (2026-12-20).
+
+**Icon (2026-12-21).** A small treemap in Aurora colours on a dark rounded square: one opened folder with its children on the left, four top-level items on the right. The source is `app/scripts/make-icon.cjs`; `npm run icon` redraws it with Electron and writes `app/resources/icon.svg`, `icon.png` (the Dock icon in development) and `icon.icns` (passed to the packager by `build.command`). No Icon Composer `.icon` file yet, so macOS's Liquid Glass treatment isn't used. Checked: the built app's bundle icon is this `.icns`, it still reads at 32 px, and the icon sources stay out of the app archive. The development Dock icon wasn't checked.
 
 **Verified:** a scripted run of the built app scanned a test folder and ~/Repositories (12.0 GB, 167k files, 1.9 s), with tree and treemap selection in sync, zoom, the right-click menu, Show in Finder and delete (trash stubbed out). `npm run dev` was not run.
 
 ## History
 
 - 2026-12-20 → 2026-12-20: treemap drawn Windows-98 style (1 px black borders, rainbow colors by depth); now flat, rounded, one hue per top-level item
+- 2026-12-20 → 2026-12-21: files drawn in bright palette colors; now in the folder frames' muted tone
 - 2026-12-20 → 2026-12-20: runnable only from source with the system Python; now also as a standalone .app (build.command)

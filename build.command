@@ -60,7 +60,8 @@ npx electron-packager . MacSomeSpace \
   --out="$WORK/package" --overwrite \
   --app-bundle-id=com.macsomespace.app \
   --app-category-type=public.app-category.utilities \
-  --ignore='^/(node_modules|src|backend|build|README\.md|tsconfig\.json|electron\.vite\.config\.ts|\.gitignore)($|/)'
+  --icon="$APP_SRC/resources/icon.icns" \
+  --ignore='^/(node_modules|src|backend|build|resources|scripts|README\.md|tsconfig\.json|electron\.vite\.config\.ts|\.gitignore)($|/)'
 
 mkdir -p "$OUT"
 rm -rf "$OUT/MacSomeSpace.app"

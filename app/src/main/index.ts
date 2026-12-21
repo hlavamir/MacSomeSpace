@@ -197,6 +197,8 @@ function formatBytes(n: number): string {
 }
 
 app.whenReady().then(() => {
+  // The packaged app gets its icon from the bundle; in development, set it here.
+  if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'resources', 'icon.png'))
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
