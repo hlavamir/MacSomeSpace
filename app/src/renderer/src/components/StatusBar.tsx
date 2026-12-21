@@ -1,15 +1,18 @@
 import type { ReactNode } from 'react'
 import { useScan } from '../scan-context'
 import { formatBytes, formatCount } from '../tree'
+import { scanShare } from './Header'
 
 export default function StatusBar(): ReactNode {
-  const { status, progress, stats, tree, notice, dismissNotice } = useScan()
+  const { status, progress, expectedFiles, stats, tree, notice, dismissNotice } = useScan()
 
   let text = 'Ready'
   if (status === 'scanning') {
+    const share = scanShare(progress?.files, expectedFiles)
     text = progress
       ? `Scanning… ${formatCount(progress.files)} files · ${formatBytes(progress.bytes)}`
       : 'Scanning…'
+    if (share !== null) text += ` · about ${Math.round(share * 100)}%`
   } else if (tree && stats) {
     const r = tree.root
     text =

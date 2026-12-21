@@ -183,7 +183,7 @@ function drawTile(ctx: CanvasRenderingContext2D, r: Rect, palette: Palette): voi
   const g = geometry(r)
   if (g.w < 0.5 || g.h < 0.5) return
   const n = r.node
-  const c = tileColors(palette, r.branch, r.level, n.id)
+  const c = tileColors(palette, r.branch, r.level, nameSalt(n.name))
 
   let fill: string
   let text: string
@@ -250,6 +250,13 @@ function drawTile(ctx: CanvasRenderingContext2D, r: Rect, palette: Palette): voi
       ctx.fillText(sizeText, g.x + 7, g.y + 26)
     }
   }
+}
+
+/** A number from a name, so a file keeps its shade when the tree is rebuilt. */
+function nameSalt(name: string): number {
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0
+  return Math.abs(h)
 }
 
 /** Draw text, truncated with an ellipsis to fit; nothing when too little would show. */

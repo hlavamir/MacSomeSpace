@@ -9,6 +9,7 @@ import { ancestors, formatBytes, formatCount, isAncestor, resolvePath, type Node
 
 export default function Browse(): ReactNode {
   const { status, tree, version, progress, rootPath, selected, select, openItem, trashItem, cancelScan } = useScan()
+  const scanning = status === 'scanning'
   const [params, setParams] = useSearchParams()
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('size')
@@ -43,14 +44,15 @@ export default function Browse(): ReactNode {
   const showMenu = useCallback(
     (node: Node, x: number, y: number) => {
       select(node)
+      // Open and delete wait until the scan has finished.
       const items: MenuItem[] = [
-        { label: node.kind === 'dir' ? 'Open in Finder' : 'Show in Finder', onClick: () => void openItem(node), disabled: node.kind === 'rest' },
+        { label: node.kind === 'dir' ? 'Open in Finder' : 'Show in Finder', onClick: () => void openItem(node), disabled: node.kind === 'rest' || scanning },
         { label: 'Zoom In', onClick: () => zoom(node), disabled: node.kind !== 'dir' || node === focus },
-        { label: 'Delete…', onClick: () => void trashItem(node), disabled: node.kind === 'rest' || !node.parent, danger: true }
+        { label: 'Delete…', onClick: () => void trashItem(node), disabled: node.kind === 'rest' || !node.parent || scanning, danger: true }
       ]
       setMenu({ x, y, items })
     },
-    [select, openItem, trashItem, zoom, focus]
+    [select, openItem, trashItem, zoom, focus, scanning]
   )
 
   const startDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {
@@ -69,7 +71,8 @@ export default function Browse(): ReactNode {
     el.addEventListener('pointerup', up)
   }
 
-  if (status === 'scanning') {
+  // Until the first results arrive (about a second), show the scan's progress.
+  if (scanning && !tree) {
     return (
       <div className="scanning">
         <div className="spinner" />

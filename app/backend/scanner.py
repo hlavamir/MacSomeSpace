@@ -5,12 +5,15 @@ Walks a folder and reports how much disk space everything in it takes.
 Standard library only, Python 3.9+.
 
 Usage:
-    scanner.py scan <path> [--min-fraction F] [--threads N]
+    scanner.py scan <path> [--min-fraction F] [--threads N] [--snapshot-every S]
 
 Writes JSON lines to stdout:
     {"type": "progress", "files": n, "dirs": n, "bytes": n, "current": "<path>"}
+    {"type": "partial", "tree": <node>, "stats": {...}}   while scanning, every S seconds
     {"type": "result", "tree": <node>, "stats": {...}}
     {"type": "error", "message": "..."}
+
+A "partial" tree is what has been found so far, in the same shape as the result.
 
 A node is {"name", "size", "kind": "dir"|"file"|"rest", "files", "dirs", "children"?}.
 Sizes are allocated bytes on disk (st_blocks * 512), hard links counted once.
@@ -40,14 +43,15 @@ KEEP_FILES = 200
 
 class Dir:
     __slots__ = (
-        "name", "path", "own_size", "size", "files", "dirs", "subdirs",
-        "top_files", "errors",
+        "name", "path", "own_size", "own_files", "size", "files", "dirs",
+        "subdirs", "top_files", "errors",
     )
 
     def __init__(self, name, path):
         self.name = name
         self.path = path
         self.own_size = 0      # files directly in this folder
+        self.own_files = 0     # number of files directly in this folder
         self.size = 0          # whole subtree, set by finalize()
         self.files = 0         # files in the whole subtree, set by finalize()
         self.dirs = 0          # folders in the whole subtree, set by finalize()
@@ -57,9 +61,13 @@ class Dir:
 
 
 class Scanner:
-    def __init__(self, root, threads):
+    def __init__(self, root, threads, min_fraction=1 / 20000, snapshot_every=3.0):
         self.root_path = os.path.abspath(root)
         self.threads = threads
+        self.min_fraction = min_fraction
+        self.snapshot_every = snapshot_every
+        self.started = time.time()
+        self.root = None
         self.queue = queue.Queue()
         self.lock = threading.Lock()
         self.seen_inodes = set()
@@ -72,6 +80,7 @@ class Scanner:
 
     def run(self):
         root = Dir(self.root_path, self.root_path)
+        self.root = root
         self.queue.put(root)
         workers = [threading.Thread(target=self._worker, daemon=True) for _ in range(self.threads)]
         for w in workers:
@@ -101,7 +110,6 @@ class Scanner:
 
     def _scan_dir(self, d):
         files = 0
-        dirs = 0
         size = 0
         try:
             it = os.scandir(d.path)
@@ -110,8 +118,18 @@ class Scanner:
             with self.lock:
                 self.error_count += 1
             return
+        found = []
         with it:
-            for entry in it:
+            while True:
+                # Reading the next entry can fail too (e.g. a cloud-storage folder
+                # that went away); keep what was read so far.
+                try:
+                    entry = next(it, None)
+                except OSError:
+                    d.errors += 1
+                    break
+                if entry is None:
+                    break
                 try:
                     st = entry.stat(follow_symlinks=False)
                 except OSError:
@@ -120,10 +138,7 @@ class Scanner:
                 if stat.S_ISDIR(st.st_mode):
                     if entry.path in SKIP_PATHS:
                         continue
-                    child = Dir(entry.name, entry.path)
-                    d.subdirs.append(child)
-                    dirs += 1
-                    self.queue.put(child)
+                    found.append(Dir(entry.name, entry.path))
                     continue
                 blocks = getattr(st, "st_blocks", None)
                 fsize = blocks * 512 if blocks is not None else st.st_size
@@ -137,11 +152,15 @@ class Scanner:
                 files += 1
                 size += fsize
                 d.own_size += fsize
+                d.own_files += 1
                 if len(d.top_files) < KEEP_FILES:
                     heapq.heappush(d.top_files, (fsize, entry.name))
                 elif fsize > d.top_files[0][0]:
                     heapq.heapreplace(d.top_files, (fsize, entry.name))
-        d.files = files
+        # Subfolders join the tree once this folder is fully listed.
+        for child in found:
+            d.subdirs.append(child)
+            self.queue.put(child)
         with self.lock:
             self.file_count += files
             self.dir_count += 1
@@ -149,7 +168,18 @@ class Scanner:
             self.error_count += d.errors
             self.current = d.path
 
+    def stats(self, size):
+        return {
+            "files": self.file_count,
+            "dirs": self.dir_count,
+            "bytes": size,
+            "errors": self.error_count,
+            "seconds": round(time.time() - self.started, 2),
+        }
+
     def _report(self):
+        # The first snapshot comes sooner, so something shows up right away.
+        next_snapshot = time.time() + min(1.0, self.snapshot_every)
         while not self.done.wait(0.25):
             with self.lock:
                 msg = {
@@ -160,20 +190,33 @@ class Scanner:
                     "current": self.current,
                 }
             emit(msg)
+            if self.snapshot_every > 0 and time.time() >= next_snapshot:
+                # Workers keep going meanwhile; the tree is read as it is now.
+                finalize(self.root)
+                tree = export(self.root, self.min_fraction)
+                emit({"type": "partial", "tree": tree, "stats": self.stats(self.root.size)})
+                next_snapshot = time.time() + self.snapshot_every
 
 
 def finalize(root):
-    """Fill in subtree size, file and folder counts, bottom-up, without recursion."""
+    """Fill in subtree size, file and folder counts, bottom-up, without recursion.
+
+    Safe to run again, and while the scan is still adding to the tree: it only
+    reads the own_* fields and each folder's list of subfolders as they are now.
+    """
     order = []
+    kids = {}
     stack = [root]
     while stack:
         d = stack.pop()
         order.append(d)
-        stack.extend(d.subdirs)
+        sub = kids[id(d)] = list(d.subdirs)
+        stack.extend(sub)
     for d in reversed(order):
-        d.size = d.own_size + sum(c.size for c in d.subdirs)
-        d.files = d.files + sum(c.files for c in d.subdirs)
-        d.dirs = len(d.subdirs) + sum(c.dirs for c in d.subdirs)
+        sub = kids[id(d)]
+        d.size = d.own_size + sum(c.size for c in sub)
+        d.files = d.own_files + sum(c.files for c in sub)
+        d.dirs = len(sub) + sum(c.dirs for c in sub)
 
 
 def export(root, min_fraction):
@@ -189,7 +232,7 @@ def export(root, min_fraction):
         d, out = stack.pop()
         rest_size = 0
         rest_count = 0
-        for c in d.subdirs:
+        for c in list(d.subdirs):
             if c.size >= threshold:
                 child = node_for(c)
                 out["children"].append(child)
@@ -197,15 +240,16 @@ def export(root, min_fraction):
             else:
                 rest_size += c.size
                 rest_count += 1
-        for fsize, fname in d.top_files:
+        top_files = list(d.top_files)
+        for fsize, fname in top_files:
             if fsize >= threshold:
                 out["children"].append({"name": fname, "size": fsize, "kind": "file", "files": 1, "dirs": 0})
             else:
                 rest_size += fsize
                 rest_count += 1
         # Files that never made it into top_files.
-        unnamed_files = d.own_size - sum(s for s, _ in d.top_files)
-        unnamed_count = max(0, (d.files - sum(c.files for c in d.subdirs)) - len(d.top_files))
+        unnamed_files = max(0, d.own_size - sum(s for s, _ in top_files))
+        unnamed_count = max(0, d.own_files - len(top_files))
         rest_size += unnamed_files
         rest_count += unnamed_count
         if rest_count and rest_size > 0:
@@ -234,6 +278,8 @@ def main(argv):
     p_scan.add_argument("path")
     p_scan.add_argument("--min-fraction", type=float, default=1 / 20000)
     p_scan.add_argument("--threads", type=int, default=8)
+    p_scan.add_argument("--snapshot-every", type=float, default=3.0,
+                        help="seconds between partial results; 0 for none")
     args = parser.parse_args(argv)
 
     if args.cmd == "scan":
@@ -241,21 +287,10 @@ def main(argv):
         if not os.path.isdir(path):
             emit({"type": "error", "message": "Not a folder: %s" % path})
             return 1
-        started = time.time()
-        scanner = Scanner(path, max(1, args.threads))
+        scanner = Scanner(path, max(1, args.threads), args.min_fraction, args.snapshot_every)
         root = scanner.run()
         tree = export(root, args.min_fraction)
-        emit({
-            "type": "result",
-            "tree": tree,
-            "stats": {
-                "files": scanner.file_count,
-                "dirs": scanner.dir_count,
-                "bytes": root.size,
-                "errors": scanner.error_count,
-                "seconds": round(time.time() - started, 2),
-            },
-        })
+        emit({"type": "result", "tree": tree, "stats": scanner.stats(root.size)})
     return 0
 
 

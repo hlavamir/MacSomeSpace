@@ -25,12 +25,13 @@ interface Row {
 export default function TreeView(props: Props): ReactNode {
   const { root, version, sortKey, selected, onSelect, onActivate, onContextMenu, onOpen, onTrash } = props
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [expanded, setExpanded] = useState<Set<number>>(() => new Set([root.id]))
+  // Open folders by path, so they stay open when a scan in progress rebuilds the tree.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([root.path]))
   const [scrollTop, setScrollTop] = useState(0)
   const [viewHeight, setViewHeight] = useState(600)
 
-  // A new scan starts with only the top folder open.
-  useEffect(() => setExpanded(new Set([root.id])), [root])
+  // Another folder starts with only its top folder open.
+  useEffect(() => setExpanded(new Set([root.path])), [root.path])
 
   // Reveal the selection: open every folder above it.
   useEffect(() => {
@@ -39,8 +40,8 @@ export default function TreeView(props: Props): ReactNode {
       let changed = false
       const next = new Set(prev)
       for (let n = selected.parent; n; n = n.parent) {
-        if (!next.has(n.id)) {
-          next.add(n.id)
+        if (!next.has(n.path)) {
+          next.add(n.path)
           changed = true
         }
       }
@@ -52,7 +53,7 @@ export default function TreeView(props: Props): ReactNode {
     const out: Row[] = []
     const walk = (n: Node): void => {
       const expandable = n.children.length > 0
-      const open = expandable && expanded.has(n.id)
+      const open = expandable && expanded.has(n.path)
       out.push({ node: n, expandable, open })
       if (open) for (const c of sortedChildren(n, sortKey)) walk(c)
     }
@@ -83,9 +84,9 @@ export default function TreeView(props: Props): ReactNode {
   const toggle = (n: Node, open?: boolean): void => {
     setExpanded((prev) => {
       const next = new Set(prev)
-      const shouldOpen = open ?? !next.has(n.id)
-      if (shouldOpen) next.add(n.id)
-      else next.delete(n.id)
+      const shouldOpen = open ?? !next.has(n.path)
+      if (shouldOpen) next.add(n.path)
+      else next.delete(n.path)
       return next
     })
   }
@@ -134,7 +135,7 @@ export default function TreeView(props: Props): ReactNode {
           const share = parentSize > 0 ? n.size / parentSize : 0
           return (
             <div
-              key={n.id}
+              key={n.path}
               className={`tree-row kind-${n.kind}${n === selected ? ' selected' : ''}`}
               style={{ top: (first + i) * ROW, height: ROW }}
               onMouseDown={() => onSelect(n)}

@@ -25,6 +25,12 @@ export interface ScanProgress {
   current: string
 }
 
+/** What has been found so far, sent every few seconds while a scan runs. */
+export interface ScanPartial {
+  tree: RawNode
+  stats: ScanStats
+}
+
 export type ScanResult =
   | { ok: true; root: string; tree: RawNode; stats: ScanStats }
   | { ok: false; cancelled: boolean; message: string }
@@ -38,6 +44,7 @@ export interface Api {
   scan(path: string): Promise<ScanResult>
   cancelScan(): Promise<void>
   onProgress(listener: (p: ScanProgress) => void): () => void
+  onPartial(listener: (p: ScanPartial) => void): () => void
   openInFinder(path: string): Promise<string | null>
   moveToTrash(path: string, size: number): Promise<TrashResult>
 }

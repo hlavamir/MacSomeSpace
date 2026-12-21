@@ -85,6 +85,7 @@ button:focus-visible {
 }
 
 .header {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -99,6 +100,60 @@ button:focus-visible {
 .header-selected {
   -webkit-app-region: no-drag;
 }
+/* Scan progress: a 2 px line over the header's bottom edge, the full window width. */
+.scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+.scan-line-fill {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 0.35s ease-out;
+}
+.scan-line-sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: scan-sweep 1.4s ease-in-out infinite;
+}
+@keyframes scan-sweep {
+  from {
+    left: -30%;
+  }
+  to {
+    left: 100%;
+  }
+}
+.scan-line.finishing {
+  animation: scan-fade 0.7s ease-in forwards;
+}
+@keyframes scan-fade {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-line-sweep {
+    left: 0;
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}
+
 .header-group {
   display: flex;
   align-items: center;

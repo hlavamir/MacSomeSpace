@@ -114,8 +114,9 @@ ipcMain.handle('scan:start', (event, path: unknown): Promise<ScanResult> => {
         } catch {
           continue
         }
-        if (msg.type === 'progress') {
-          if (!event.sender.isDestroyed()) event.sender.send('scan:progress', msg)
+        if (msg.type === 'progress' || msg.type === 'partial') {
+          // Only the scan that is still current reports; a replaced one is being stopped.
+          if (scanProc === proc && !event.sender.isDestroyed()) event.sender.send(`scan:${msg.type}`, msg)
         } else if (msg.type === 'result') {
           result = { ok: true, root: path, tree: msg.tree as never, stats: msg.stats as never }
         } else if (msg.type === 'error') {
