@@ -4,6 +4,8 @@ export interface MenuItem {
   label: string
   onClick: () => void
   disabled?: boolean
+  /** Tooltip, such as why it's disabled. */
+  title?: string
   danger?: boolean
 }
 
@@ -49,6 +51,7 @@ export default function ContextMenu({ menu, onClose }: { menu: MenuState; onClos
           key={item.label}
           className={item.danger ? 'danger' : undefined}
           disabled={item.disabled}
+          title={item.title}
           onClick={() => {
             onClose()
             item.onClick()

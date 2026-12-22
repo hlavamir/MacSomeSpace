@@ -1,54 +1,52 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useScan } from '../scan-context'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
+import type { ScanProgress } from '../../../shared/types'
+import { useScan, whyNotDelete } from '../scan-context'
 import { formatBytes } from '../tree'
 
-/** Share of the scan done, when a file count to expect is known (never quite 1 until the end). */
-export function scanShare(files: number | undefined, expected: number | null): number | null {
-  if (!expected || files === undefined) return null
-  return Math.min(files / expected, 0.99)
+/**
+ * Roughly how much of the scan is done. An earlier scan of the folder says how many
+ * files to expect; without one, it's the scanner's own estimate.
+ */
+export function scanShare(progress: ScanProgress | null, expected: number | null): number {
+  if (!progress) return 0
+  return expected ? Math.min(progress.files / expected, 0.99) : progress.share
 }
 
-/**
- * A thin line along the bottom of the header while a scan runs. It fills up
- * when the folder was scanned before (so the file count to expect is known);
- * otherwise a short segment sweeps across. When the scan ends it fills and fades.
- */
-function ScanLine(): ReactNode {
-  const { status, progress, expectedFiles } = useScan()
+/** The progress bar along the bottom of the header. When the scan ends it fills and fades. */
+function ScanBar(): ReactNode {
+  const { status, progress, expectedFiles, finished } = useScan()
   const scanning = status === 'scanning'
   const [finishing, setFinishing] = useState(false)
-  const wasScanning = useRef(false)
 
-  useEffect(() => {
-    // Only a finished scan fills the line; a cancelled one just disappears.
-    if (wasScanning.current && !scanning && status === 'done') {
-      setFinishing(true)
-      const t = setTimeout(() => setFinishing(false), 700)
-      wasScanning.current = false
-      return () => clearTimeout(t)
-    }
-    wasScanning.current = scanning
-    return undefined
-  }, [scanning, status])
+  // Only a finished scan fills the bar; a cancelled one just disappears.
+  // A layout effect, so the bar isn't gone for a frame in between.
+  useLayoutEffect(() => {
+    if (finished === 0) return undefined
+    setFinishing(true)
+    const t = setTimeout(() => setFinishing(false), 700)
+    return () => clearTimeout(t)
+  }, [finished])
 
   if (!scanning && !finishing) return null
-  const share = scanning ? scanShare(progress?.files, expectedFiles) : 1
+  const share = scanning ? scanShare(progress, expectedFiles) : 1
   return (
-    <div className={`scan-line${finishing ? ' finishing' : ''}`} role="progressbar" aria-label="Scanning"
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={share === null ? undefined : Math.round(share * 100)}>
-      {share === null ? (
-        <div className="scan-line-sweep" />
-      ) : (
-        <div className="scan-line-fill" style={{ transform: `scaleX(${share})` }} />
-      )}
+    <div
+      className={`scan-bar${scanning ? '' : ' finishing'}`}
+      role="progressbar"
+      aria-label="Scanning"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(share * 100)}
+    >
+      <div className="scan-bar-fill" style={{ transform: `scaleX(${share})` }} />
     </div>
   )
 }
 
 export default function Header(): ReactNode {
-  const { status, rootPath, selected, pickAndScan, startScan, cancelScan, openItem, trashItem } = useScan()
+  const { status, rootPath, tree, selected, pickAndScan, startScan, cancelScan, openItem, trashItem } = useScan()
   const scanning = status === 'scanning'
-  const canAct = status === 'done' && selected && selected.kind !== 'rest'
+  const noDelete = selected ? whyNotDelete(selected) : null
 
   return (
     <header className="header">
@@ -72,18 +70,18 @@ export default function Header(): ReactNode {
         )}
       </div>
       <div className="header-spacer" />
-      {canAct && (
+      {tree && selected && (
         <div className="header-group">
           <span className="header-selected" title={selected.path}>
             {selected.name} · {formatBytes(selected.size)}
           </span>
           <button onClick={() => void openItem(selected)}>Open in Finder</button>
-          <button className="danger" onClick={() => void trashItem(selected)} disabled={!selected.parent}>
+          <button className="danger" onClick={() => void trashItem(selected)} disabled={noDelete !== null} title={noDelete ?? undefined}>
             Delete
           </button>
         </div>
       )}
-      <ScanLine />
+      <ScanBar />
     </header>
   )
 }

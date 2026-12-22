@@ -4,7 +4,7 @@ import ContextMenu, { type MenuItem, type MenuState } from '../components/Contex
 import Treemap from '../components/Treemap'
 import TreeView from '../components/TreeView'
 import { PALETTES, paletteById, swatches, type PaletteId } from '../palettes'
-import { useScan } from '../scan-context'
+import { useScan, whyNotDelete } from '../scan-context'
 import { ancestors, formatBytes, formatCount, isAncestor, resolvePath, type Node, type SortKey } from '../tree'
 
 export default function Browse(): ReactNode {
@@ -44,15 +44,15 @@ export default function Browse(): ReactNode {
   const showMenu = useCallback(
     (node: Node, x: number, y: number) => {
       select(node)
-      // Open and delete wait until the scan has finished.
+      const noDelete = whyNotDelete(node)
       const items: MenuItem[] = [
-        { label: node.kind === 'dir' ? 'Open in Finder' : 'Show in Finder', onClick: () => void openItem(node), disabled: node.kind === 'rest' || scanning },
+        { label: node.kind === 'file' ? 'Show in Finder' : node.kind === 'rest' ? 'Open Their Folder' : 'Open in Finder', onClick: () => void openItem(node) },
         { label: 'Zoom In', onClick: () => zoom(node), disabled: node.kind !== 'dir' || node === focus },
-        { label: 'Delete…', onClick: () => void trashItem(node), disabled: node.kind === 'rest' || !node.parent || scanning, danger: true }
+        { label: 'Delete…', onClick: () => void trashItem(node), disabled: noDelete !== null, title: noDelete ?? undefined, danger: true }
       ]
       setMenu({ x, y, items })
     },
-    [select, openItem, trashItem, zoom, focus, scanning]
+    [select, openItem, trashItem, zoom, focus]
   )
 
   const startDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {

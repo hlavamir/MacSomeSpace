@@ -8,11 +8,9 @@ export default function StatusBar(): ReactNode {
 
   let text = 'Ready'
   if (status === 'scanning') {
-    const share = scanShare(progress?.files, expectedFiles)
     text = progress
-      ? `Scanning… ${formatCount(progress.files)} files · ${formatBytes(progress.bytes)}`
+      ? `Scanning… ${formatCount(progress.files)} files · ${formatBytes(progress.bytes)} · about ${Math.round(scanShare(progress, expectedFiles) * 100)}%`
       : 'Scanning…'
-    if (share !== null) text += ` · about ${Math.round(share * 100)}%`
   } else if (tree && stats) {
     const r = tree.root
     text =

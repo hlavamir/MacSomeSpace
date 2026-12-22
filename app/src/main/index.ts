@@ -7,8 +7,10 @@ import type { ScanResult, TrashResult } from '../shared/types'
 
 let win: BrowserWindow | null = null
 let scanProc: ChildProcess | null = null
-/** The folder of the last finished scan; open and trash only work inside it. */
+/** The folder of the last finished scan. Open and trash only work inside it… */
 let scanRoot: string | null = null
+/** …and inside the folder being scanned right now, if any. */
+let activeRoot: string | null = null
 
 function pythonCommand(): string {
   if (process.env.MSS_PYTHON) return process.env.MSS_PYTHON
@@ -35,6 +37,11 @@ function scannerCommand(): { cmd: string; args: string[] } {
 function isInside(root: string, p: string): boolean {
   const rel = relative(root, p)
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).includes('..')
+}
+
+/** The scanned (or being scanned) folder that `p` is in or, with `orRoot`, is. */
+function inScannedFolder(p: string, orRoot = false): boolean {
+  return [scanRoot, activeRoot].some((root) => root !== null && (isInside(root, p) || (orRoot && p === root)))
 }
 
 function createWindow(): void {
@@ -71,6 +78,7 @@ function createWindow(): void {
 function stopScan(): void {
   if (scanProc && scanProc.exitCode === null) scanProc.kill('SIGTERM')
   scanProc = null
+  activeRoot = null
 }
 
 ipcMain.handle('dialog:pickFolder', async () => {
@@ -96,6 +104,7 @@ ipcMain.handle('scan:start', (event, path: unknown): Promise<ScanResult> => {
       stdio: ['ignore', 'pipe', 'pipe']
     })
     scanProc = proc
+    activeRoot = path
     let buffer = ''
     let stderr = ''
     let result: ScanResult | null = null
@@ -129,12 +138,12 @@ ipcMain.handle('scan:start', (event, path: unknown): Promise<ScanResult> => {
       stderr = (stderr + chunk).slice(-4000)
     })
     proc.on('error', (err) => {
-      if (scanProc === proc) scanProc = null
+      if (scanProc === proc) stopScan()
       resolve({ ok: false, cancelled: false, message: `Could not start the scanner (${scanner.cmd}): ${err.message}` })
     })
     proc.on('close', (code, signal) => {
       const wasCurrent = scanProc === proc
-      if (wasCurrent) scanProc = null
+      if (wasCurrent) stopScan()
       if (result) {
         if (result.ok) scanRoot = path
         resolve(result)
@@ -150,7 +159,7 @@ ipcMain.handle('scan:start', (event, path: unknown): Promise<ScanResult> => {
 ipcMain.handle('scan:cancel', () => stopScan())
 
 ipcMain.handle('fs:open', async (_e, path: unknown) => {
-  if (typeof path !== 'string' || !scanRoot || (path !== scanRoot && !isInside(scanRoot, path))) {
+  if (typeof path !== 'string' || !inScannedFolder(path, true)) {
     return 'That item is outside the scanned folder.'
   }
   if (!existsSync(path)) return 'That item no longer exists.'
@@ -163,19 +172,20 @@ ipcMain.handle('fs:open', async (_e, path: unknown) => {
 })
 
 ipcMain.handle('fs:trash', async (_e, path: unknown, size: unknown): Promise<TrashResult> => {
-  if (typeof path !== 'string' || !scanRoot || !isInside(scanRoot, path)) {
+  if (typeof path !== 'string' || !inScannedFolder(path)) {
     return { ok: false, cancelled: false, message: 'Only items inside the scanned folder can be deleted.' }
   }
   if (!existsSync(path)) return { ok: false, cancelled: false, message: 'That item no longer exists.' }
   const name = path.split(sep).pop() ?? path
   const sizeText = typeof size === 'number' ? ` (${formatBytes(size)})` : ''
+  const growing = activeRoot !== null && isInside(activeRoot, path)
   const opts: Electron.MessageBoxOptions = {
     type: 'warning',
     buttons: ['Move to Trash', 'Cancel'],
     defaultId: 1,
     cancelId: 1,
     message: `Move “${name}” to the Trash?`,
-    detail: `${path}${sizeText}\n\nYou can put it back from the Trash until you empty it.`
+    detail: `${path}${sizeText}${growing ? '\n\nThe scan is still running, so it may be bigger than shown.' : ''}\n\nYou can put it back from the Trash until you empty it.`
   }
   const { response } = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
   if (response !== 0) return { ok: false, cancelled: true, message: 'Cancelled.' }

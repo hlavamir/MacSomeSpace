@@ -7,6 +7,14 @@ versions can skip numbers. Releases are tagged `vX.Y.Z`.
 
 ## Unreleased
 
+## 1.0.6 — 2026-12-22
+
+- The scan line is now a progress bar, also the first time you scan a folder. It's an estimate, because the total isn't known until the scan ends.
+- **Open in Finder** and **Delete** work while a scan is still running.
+- "N smaller items" can be opened in Finder: it opens the folder they are in.
+- When Delete is greyed out, pointing at it says why.
+- Fixed: cancelling a rescan filled the progress line as if the scan had finished.
+
 ## 1.0.5 — 2026-12-22
 
 The first release.

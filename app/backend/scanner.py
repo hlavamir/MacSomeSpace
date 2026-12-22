@@ -8,11 +8,12 @@ Usage:
     scanner.py scan <path> [--min-fraction F] [--threads N] [--snapshot-every S]
 
 Writes JSON lines to stdout:
-    {"type": "progress", "files": n, "dirs": n, "bytes": n, "current": "<path>"}
+    {"type": "progress", "files": n, "dirs": n, "bytes": n, "share": f, "current": "<path>"}
     {"type": "partial", "tree": <node>, "stats": {...}}   while scanning, every S seconds
     {"type": "result", "tree": <node>, "stats": {...}}
     {"type": "error", "message": "..."}
 
+"share" estimates how much of the scan is done (0-0.99, never goes down).
 A "partial" tree is what has been found so far, in the same shape as the result.
 
 A node is {"name", "size", "kind": "dir"|"file"|"rest", "files", "dirs", "children"?}.
@@ -39,6 +40,22 @@ SKIP_PATHS = {"/System/Volumes", "/Volumes", "/dev", "/net", "/home"}
 # How many of the largest files each folder remembers by name; smaller ones
 # only add to the folder's total.
 KEEP_FILES = 200
+
+
+# For the progress estimate: how many items to expect behind each folder that is
+# still waiting. Picked by replaying scans of a 4 M-file home folder and of folders
+# with 30 k to 3.5 M files; 100 was closest to the time actually left.
+ITEMS_PER_WAITING_FOLDER = 100
+
+
+def items_on_volume(path):
+    """How many files and folders the volume holds, or None if it doesn't say."""
+    try:
+        v = os.statvfs(path)
+    except OSError:
+        return None
+    used = v.f_files - v.f_ffree
+    return used if used > 0 else None
 
 
 class Dir:
@@ -68,6 +85,8 @@ class Scanner:
         self.snapshot_every = snapshot_every
         self.started = time.time()
         self.root = None
+        self.volume_items = items_on_volume(self.root_path)
+        self.share = 0.0
         self.queue = queue.Queue()
         self.lock = threading.Lock()
         self.seen_inodes = set()
@@ -168,6 +187,18 @@ class Scanner:
             self.error_count += d.errors
             self.current = d.path
 
+    def _estimate_share(self):
+        """Roughly how much of the scan is done. The total isn't known in advance, so
+        this counts on ITEMS_PER_WAITING_FOLDER more items for each waiting folder,
+        but never on more than the volume has left."""
+        found = self.file_count + self.dir_count
+        left = (self.queue.qsize() + 1) * ITEMS_PER_WAITING_FOLDER
+        if self.volume_items is not None:
+            left = min(left, max(self.volume_items - found, 0))
+        if found:
+            self.share = max(self.share, min(found / (found + left), 0.99))
+        return round(self.share, 4)
+
     def stats(self, size):
         return {
             "files": self.file_count,
@@ -187,6 +218,7 @@ class Scanner:
                     "files": self.file_count,
                     "dirs": self.dir_count,
                     "bytes": self.byte_count,
+                    "share": self._estimate_share(),
                     "current": self.current,
                 }
             emit(msg)

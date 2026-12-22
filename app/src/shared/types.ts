@@ -22,6 +22,8 @@ export interface ScanProgress {
   files: number
   dirs: number
   bytes: number
+  /** The scanner's rough estimate of how much is done (0–0.99). */
+  share: number
   current: string
 }
 

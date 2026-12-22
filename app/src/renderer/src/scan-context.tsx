@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import type { ScanProgress, ScanStats } from '../../shared/types'
-import { buildTree, isAncestor, removeNode, resolvePath, type Node, type Tree } from './tree'
+import { buildTree, removeNode, resolvePath, type Node, type Tree } from './tree'
 
 export type Status = 'idle' | 'scanning' | 'done' | 'error'
 
@@ -12,7 +12,7 @@ interface ScanState {
   progress: ScanProgress | null
   /**
    * How many files the running scan should find, from an earlier scan of the
-   * same folder; null when unknown (then progress can't be shown as a share).
+   * same folder; null when unknown (then the scanner's rough estimate is used).
    */
   expectedFiles: number | null
   /** The last result, or while scanning, what has been found so far. */
@@ -21,6 +21,8 @@ interface ScanState {
   error: string | null
   /** Bumped whenever the tree changes: a new snapshot, or a delete. */
   version: number
+  /** How many scans have run to the end (not cancelled or failed). */
+  finished: number
   selected: Node | null
   notice: string | null
   select(node: Node | null): void
@@ -69,6 +71,18 @@ function carry(tree: Tree, node: Node | null): Node {
   return resolvePath(tree, path)
 }
 
+function removePath(tree: Tree, path: string): void {
+  const node = tree.byPath.get(path)
+  if (node) removeNode(tree, node)
+}
+
+/** Why an item can't be deleted, in words for a tooltip; null when it can. */
+export function whyNotDelete(node: Node): string | null {
+  if (node.kind === 'rest') return 'These are many small items. Open their folder in Finder to delete them there.'
+  if (!node.parent) return 'This is the folder you scanned. Select something inside it to delete.'
+  return null
+}
+
 export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
   const navigate = useNavigate()
   const [status, setStatus] = useState<Status>('idle')
@@ -79,6 +93,7 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
   const [stats, setStats] = useState<ScanStats | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
+  const [finished, setFinished] = useState(0)
   const [selected, setSelected] = useState<Node | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const scanSeq = useRef(0)
@@ -86,6 +101,16 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
   const activeScan = useRef(0)
   /** The last finished result, to go back to if a scan is cancelled. */
   const lastResult = useRef<{ tree: Tree; stats: ScanStats } | null>(null)
+  /** The tree on screen, for work that outlives a render (a delete's confirmation). */
+  const shown = useRef<Tree | null>(null)
+  /** Deleted during this scan: snapshots may still include what was counted before. */
+  const deleted = useRef<string[]>([])
+
+  const show = useCallback((t: Tree | null) => {
+    if (t) for (const path of deleted.current) removePath(t, path)
+    shown.current = t
+    setTree(t)
+  }, [])
 
   useEffect(() => window.api.onProgress(setProgress), [])
 
@@ -95,12 +120,12 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
       window.api.onPartial((p) => {
         if (activeScan.current === 0 || activeScan.current !== scanSeq.current) return
         const t = buildTree(p.tree, p.tree.name)
-        setTree(t)
+        show(t)
         setStats(p.stats)
         setSelected((prev) => carry(t, prev))
         setVersion((v) => v + 1)
       }),
-    []
+    [show]
   )
 
   const startScan = useCallback(
@@ -114,7 +139,8 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
       setStatus('scanning')
       setRootPath(path)
       setProgress(null)
-      setTree(null)
+      deleted.current = []
+      show(null)
       setError(null)
       setNotice(null)
       navigate('/browse')
@@ -124,8 +150,9 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
       if (res.ok) {
         const t = buildTree(res.tree, res.root)
         lastResult.current = { tree: t, stats: res.stats }
+        show(t)
         remember(res.root, t.root.files)
-        setTree(t)
+        setFinished((n) => n + 1)
         setStats(res.stats)
         setSelected((prev) => carry(t, prev))
         setVersion((v) => v + 1)
@@ -133,7 +160,7 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
       } else if (res.cancelled) {
         // Back to the previous result, if there was one.
         const last = lastResult.current
-        setTree(last?.tree ?? null)
+        show(last?.tree ?? null)
         setStats(last?.stats ?? null)
         setSelected(last ? last.tree.root : null)
         setVersion((v) => v + 1)
@@ -147,11 +174,11 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
       } else {
         setError(res.message)
         setStatus('error')
-        setTree(null)
+        show(null)
         navigate('/')
       }
     },
-    [navigate]
+    [navigate, show]
   )
 
   const pickAndScan = useCallback(async () => {
@@ -163,31 +190,30 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
     void window.api.cancelScan()
   }, [])
 
-  // Open and delete wait for the scan to finish: until then the tree is incomplete
-  // and the main process doesn't yet accept paths inside the new folder.
-  const openItem = useCallback(
-    async (node: Node) => {
-      if (node.kind === 'rest' || status !== 'done') return
-      const err = await window.api.openInFinder(node.path)
-      if (err) setNotice(err)
-    },
-    [status]
-  )
+  const openItem = useCallback(async (node: Node) => {
+    // "N smaller items" isn't one thing on disk: open the folder they are in.
+    const target = node.kind === 'rest' ? node.parent : node
+    if (!target) return
+    const err = await window.api.openInFinder(target.path)
+    if (err) setNotice(err)
+  }, [])
 
-  const trashItem = useCallback(
-    async (node: Node) => {
-      if (!tree || status !== 'done' || node.kind === 'rest' || !node.parent) return
-      const res = await window.api.moveToTrash(node.path, node.size)
-      if (res.ok) {
-        removeNode(tree, node)
-        if (selected && isAncestor(node, selected)) setSelected(node.parent)
-        setVersion((v) => v + 1)
-      } else if (!res.cancelled) {
-        setNotice(res.message)
-      }
-    },
-    [tree, status, selected]
-  )
+  const trashItem = useCallback(async (node: Node) => {
+    if (whyNotDelete(node)) return
+    const res = await window.api.moveToTrash(node.path, node.size)
+    if (!res.ok) {
+      if (!res.cancelled) setNotice(res.message)
+      return
+    }
+    // While the confirmation was open, a snapshot may have replaced the tree.
+    if (activeScan.current !== 0) deleted.current.push(node.path)
+    if (lastResult.current) removePath(lastResult.current.tree, node.path)
+    const t = shown.current
+    if (!t) return
+    removePath(t, node.path)
+    setSelected((prev) => carry(t, prev))
+    setVersion((v) => v + 1)
+  }, [])
 
   const value = useMemo<ScanState>(
     () => ({
@@ -199,6 +225,7 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
       stats,
       error,
       version,
+      finished,
       selected,
       notice,
       select: setSelected,
@@ -209,7 +236,7 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
       trashItem,
       dismissNotice: () => setNotice(null)
     }),
-    [status, rootPath, progress, expectedFiles, tree, stats, error, version, selected, notice, startScan, pickAndScan, cancelScan, openItem, trashItem]
+    [status, rootPath, progress, expectedFiles, tree, stats, error, version, finished, selected, notice, startScan, pickAndScan, cancelScan, openItem, trashItem]
   )
 
   return <ScanContext.Provider value={value}>{children}</ScanContext.Provider>
