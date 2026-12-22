@@ -37,7 +37,7 @@ export type ScanResult =
   | { ok: true; root: string; tree: RawNode; stats: ScanStats }
   | { ok: false; cancelled: boolean; message: string }
 
-export type TrashResult = { ok: true } | { ok: false; cancelled: boolean; message: string }
+export type DeleteResult = { ok: true } | { ok: false; cancelled: boolean; message: string }
 
 /** What the preload script exposes to the UI as `window.api`. */
 export interface Api {
@@ -48,5 +48,8 @@ export interface Api {
   onProgress(listener: (p: ScanProgress) => void): () => void
   onPartial(listener: (p: ScanPartial) => void): () => void
   openInFinder(path: string): Promise<string | null>
-  moveToTrash(path: string, size: number): Promise<TrashResult>
+  moveToTrash(path: string, size: number): Promise<DeleteResult>
+  deletePermanently(path: string, size: number): Promise<DeleteResult>
+  /** Called when a permanent delete was confirmed and starts. */
+  onDeleting(listener: (path: string) => void): () => void
 }

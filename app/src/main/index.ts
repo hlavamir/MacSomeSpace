@@ -1,13 +1,16 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, lstatSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join, relative, sep } from 'node:path'
-import type { ScanResult, TrashResult } from '../shared/types'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { promisify } from 'node:util'
+// Electron's own fs treats .asar files as folders, which breaks deleting apps that hold one.
+import { promises as plainFs } from 'original-fs'
+import type { DeleteResult, ScanResult } from '../shared/types'
 
 let win: BrowserWindow | null = null
 let scanProc: ChildProcess | null = null
-/** The folder of the last finished scan. Open and trash only work inside it… */
+/** The folder of the last finished scan. Open and delete only work inside it… */
 let scanRoot: string | null = null
 /** …and inside the folder being scanned right now, if any. */
 let activeRoot: string | null = null
@@ -171,29 +174,93 @@ ipcMain.handle('fs:open', async (_e, path: unknown) => {
   return null
 })
 
-ipcMain.handle('fs:trash', async (_e, path: unknown, size: unknown): Promise<TrashResult> => {
-  if (typeof path !== 'string' || !inScannedFolder(path)) {
-    return { ok: false, cancelled: false, message: 'Only items inside the scanned folder can be deleted.' }
-  }
-  if (!existsSync(path)) return { ok: false, cancelled: false, message: 'That item no longer exists.' }
-  const name = path.split(sep).pop() ?? path
+const failed = (message: string): DeleteResult => ({ ok: false, cancelled: false, message })
+
+/** Checks that apply to both ways of deleting; null when all is well. */
+function deleteProblem(path: unknown): string | null {
+  if (typeof path !== 'string' || !inScannedFolder(path)) return 'Only items inside the scanned folder can be deleted.'
+  // lstat, so a link whose target is gone still counts as existing.
+  if (!lstatSync(path, { throwIfNoEntry: false })) return 'That item no longer exists.'
+  return null
+}
+
+async function confirmDelete(path: string, size: unknown, button: string, question: string, note: string): Promise<boolean> {
   const sizeText = typeof size === 'number' ? ` (${formatBytes(size)})` : ''
   const growing = activeRoot !== null && isInside(activeRoot, path)
   const opts: Electron.MessageBoxOptions = {
     type: 'warning',
-    buttons: ['Move to Trash', 'Cancel'],
+    buttons: [button, 'Cancel'],
     defaultId: 1,
     cancelId: 1,
-    message: `Move “${name}” to the Trash?`,
-    detail: `${path}${sizeText}${growing ? '\n\nThe scan is still running, so it may be bigger than shown.' : ''}\n\nYou can put it back from the Trash until you empty it.`
+    message: question,
+    detail: `${path}${sizeText}${growing ? '\n\nThe scan is still running, so it may be bigger than shown.' : ''}\n\n${note}`
   }
   const { response } = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
-  if (response !== 0) return { ok: false, cancelled: true, message: 'Cancelled.' }
+  return response === 0
+}
+
+const nameOf = (path: string): string => path.split(sep).pop() ?? path
+
+ipcMain.handle('fs:trash', async (_e, path: string, size: unknown): Promise<DeleteResult> => {
+  const problem = deleteProblem(path)
+  if (problem) return failed(problem)
+  const note = 'You can put it back from the Trash until you empty it.'
+  if (!(await confirmDelete(path, size, 'Move to Trash', `Move “${nameOf(path)}” to the Trash?`, note))) {
+    return { ok: false, cancelled: true, message: 'Cancelled.' }
+  }
   try {
     await shell.trashItem(path)
     return { ok: true }
   } catch (err) {
-    return { ok: false, cancelled: false, message: (err as Error).message }
+    return failed((err as Error).message)
+  }
+})
+
+/** Where disks and network shares are connected, as `mount` lists them. */
+async function mountPoints(): Promise<string[]> {
+  const { stdout } = await promisify(execFile)('/sbin/mount')
+  return stdout.split('\n').flatMap((line) => / on (\/.*) \([^()]*\)$/.exec(line)?.[1] ?? [])
+}
+
+/** Extra checks for what can't be undone: nothing that would take a disk or the home folder along. */
+async function permanentDeleteProblem(path: string): Promise<string | null> {
+  // The same folder can have two paths: through a link, or under the data volume.
+  const plain = (p: string): string => p.normalize('NFC').replace(/^\/System\/Volumes\/Data(?=\/)/, '')
+  const real = join(await plainFs.realpath(dirname(path)), basename(path)).normalize('NFC')
+  const holds = (p: string): boolean =>
+    [real, plain(real)].some((t) => [p.normalize('NFC'), plain(p)].some((q) => q === t || isInside(t, q)))
+  if (holds(await plainFs.realpath(homedir()))) return 'That would delete your home folder, so MacSomeSpace won’t do it.'
+  const mounted = (await mountPoints()).find(holds)
+  if (mounted === undefined) return null
+  return `A disk or network share is connected at ${mounted}. Eject it first, or everything on it would be deleted too.`
+}
+
+const REASONS: Record<string, string> = {
+  EACCES: 'you don’t have permission',
+  EPERM: 'macOS doesn’t allow it, or an item is locked',
+  EROFS: 'the disk is read-only',
+  EBUSY: 'an item is in use',
+  ENOTEMPTY: 'something is still adding files to it'
+}
+
+ipcMain.handle('fs:delete', async (event, path: string, size: unknown): Promise<DeleteResult> => {
+  const problem =
+    deleteProblem(path) ??
+    (await permanentDeleteProblem(path).catch((err: Error) => `Couldn’t check that this is safe to delete: ${err.message}`))
+  if (problem) return failed(problem)
+  const note = 'It won’t go to the Trash. You can’t undo this.'
+  if (!(await confirmDelete(path, size, 'Delete Permanently', `Permanently delete “${nameOf(path)}”?`, note))) {
+    return { ok: false, cancelled: true, message: 'Cancelled.' }
+  }
+  if (!event.sender.isDestroyed()) event.sender.send('fs:deleting', path)
+  try {
+    // Links are removed, not followed. Network disks can be slow to let go of files: retry.
+    await plainFs.rm(path, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
+    return { ok: true }
+  } catch (err) {
+    const { code, message } = err as NodeJS.ErrnoException
+    const reason = REASONS[code ?? ''] ?? message
+    return failed(`“${nameOf(path)}” couldn’t be deleted completely: ${reason}. Rescan to see what’s left.`)
   }
 })
 

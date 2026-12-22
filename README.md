@@ -20,7 +20,7 @@ MacSomeSpace is a small, dark-mode disk space analyzer for macOS, in the spirit 
 - **Results while it scans.** The first ones show up after about a second and refresh every 3 seconds.
 - **Fast.** A home folder with 4 million files takes about 40 seconds on an Apple silicon Mac.
 - **Real sizes.** It counts the space files take up on disk, and counts hard-linked files once.
-- **Safe deletes.** Deleting asks first, then moves the item to the Trash, so you can put it back.
+- **Safe deletes.** Move to Trash asks first, and you can put the item back. For disks without a Trash, such as many network drives, there's Delete Permanently, which can't be undone.
 - **Three color palettes.** Folders get the color and files stay muted, so the folders worth opening stand out.
 - **Private.** Scanning happens on your Mac, and the app makes no network requests.
 
@@ -52,6 +52,7 @@ This creates `dist/MacSomeSpace.app`, which runs without Node or Python. It's me
 | Zoom out | Click a folder in the path above the map |
 | Open in Finder | Right-click the item, or press <kbd>⌘</kbd> <kbd>O</kbd> in the list |
 | Move to the Trash | Right-click the item, or press <kbd>⌘</kbd> <kbd>⌫</kbd> in the list |
+| Delete permanently | Right-click the item, or press <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>⌫</kbd> in the list |
 | Scan protected folders, such as Mail | Give the app Full Disk Access in System Settings → Privacy & Security |
 
 ## Development

@@ -4,7 +4,7 @@ import { formatBytes, formatCount } from '../tree'
 import { scanShare } from './Header'
 
 export default function StatusBar(): ReactNode {
-  const { status, progress, expectedFiles, stats, tree, notice, dismissNotice } = useScan()
+  const { status, progress, expectedFiles, stats, tree, notice, deleting, deleteItem, dismissNotice } = useScan()
 
   let text = 'Ready'
   if (status === 'scanning') {
@@ -23,9 +23,17 @@ export default function StatusBar(): ReactNode {
     <footer className="statusbar">
       <span className="status-text">{text}</span>
       <span className="status-right">
+        {deleting !== null && <span>Deleting “{deleting}”…</span>}
         {notice && (
           <span className="notice">
-            {notice}
+            <span className="notice-text" title={notice.text}>
+              {notice.text}
+            </span>
+            {notice.untrashable && (
+              <button className="link" onClick={() => void deleteItem(notice.untrashable!, true)}>
+                Delete Permanently…
+              </button>
+            )}
             <button className="link" onClick={dismissNotice}>
               Dismiss
             </button>

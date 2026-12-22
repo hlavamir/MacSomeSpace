@@ -155,6 +155,13 @@ button:focus-visible {
   min-width: 0;
 }
 
+/* Narrow windows: room for the buttons. Both are also shown below the header. */
+@media (max-width: 920px) {
+  .header-path,
+  .header-selected {
+    display: none;
+  }
+}
 .statusbar {
   display: flex;
   align-items: center;
@@ -188,10 +195,16 @@ button:focus-visible {
 }
 .notice {
   color: #ffb86b;
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.notice-text {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .notice button {
+  flex: none;
   margin-left: 8px;
   font-size: 11.5px;
 }

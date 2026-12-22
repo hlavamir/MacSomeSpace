@@ -17,6 +17,7 @@ history:
   - "2026-12-22 10:06 Hlava Miroslav"
   - "2026-12-22 10:20 Hlava Miroslav"
   - "2026-12-22 11:05 Hlava Miroslav"
+  - "2026-12-22 11:30 Hlava Miroslav"
 ---
 
 # MacSomeSpace app
@@ -44,6 +45,8 @@ history:
 Files found track elapsed time closely; bytes found don't (97% half-way through a 574 GB, 4.1 M-file home scan). Snapshots make a scan about 6% slower.
 
 A scanner fix from the same test: a read error partway through listing a folder (a stale Google Drive handle) used to kill one of the 8 worker threads. Enough of those and the scan would hang. Now the folder keeps what was read and counts as unreadable.
+
+**Delete Permanently (2026-12-22, Miro's request).** Many network shares, such as his QNAP's, have no Trash, so macOS refuses to move things there. The Delete button became Move to Trash, and Delete Permanently (⌥⌘⌫) sits next to it; a failed move to the Trash offers it too. It removes links without following them, and refuses anything that holds the home folder or a connected disk or share. Tested on throwaway folders with a made-up "no Trash" error, not on the NAS itself.
 
 **Version (2026-12-21).** Versions follow semver and started at 1.0.4 (Miro's choice). The version is in `app/package.json`; the status bar shows it on the right, and the packager puts it in the .app's Info.plist. A pre-commit hook (`.githooks/pre-commit`, turned on with `git config core.hooksPath .githooks`) bumps the patch number on any commit that changes the app and doesn't already change the version. A feature gets a minor bump by hand first (`npm version minor --no-git-tag-version`). Wiki-only commits and merges aren't bumped, and `SKIP_VERSION_BUMP=1` skips one commit. The hook refuses when package.json has unstaged edits.
 

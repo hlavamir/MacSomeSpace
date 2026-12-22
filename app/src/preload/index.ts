@@ -17,7 +17,13 @@ const api: Api = {
     return () => ipcRenderer.removeListener('scan:partial', handler)
   },
   openInFinder: (path) => ipcRenderer.invoke('fs:open', path),
-  moveToTrash: (path, size) => ipcRenderer.invoke('fs:trash', path, size)
+  moveToTrash: (path, size) => ipcRenderer.invoke('fs:trash', path, size),
+  deletePermanently: (path, size) => ipcRenderer.invoke('fs:delete', path, size),
+  onDeleting: (listener) => {
+    const handler = (_e: IpcRendererEvent, path: string): void => listener(path)
+    ipcRenderer.on('fs:deleting', handler)
+    return () => ipcRenderer.removeListener('fs:deleting', handler)
+  }
 }
 
 contextBridge.exposeInMainWorld('api', api)

@@ -5,6 +5,13 @@ import { buildTree, removeNode, resolvePath, type Node, type Tree } from './tree
 
 export type Status = 'idle' | 'scanning' | 'done' | 'error'
 
+/** A message in the status bar. */
+export interface Notice {
+  text: string
+  /** Couldn't be moved to the Trash: offer to delete it permanently instead. */
+  untrashable?: Node
+}
+
 interface ScanState {
   status: Status
   /** The folder being scanned or last scanned. */
@@ -24,13 +31,16 @@ interface ScanState {
   /** How many scans have run to the end (not cancelled or failed). */
   finished: number
   selected: Node | null
-  notice: string | null
+  notice: Notice | null
+  /** Name of the item being deleted permanently, which can take a while on a network disk. */
+  deleting: string | null
   select(node: Node | null): void
   startScan(path: string): Promise<void>
   pickAndScan(): Promise<void>
   cancelScan(): void
   openItem(node: Node): Promise<void>
-  trashItem(node: Node): Promise<void>
+  /** Moves to the Trash, or with `permanently` deletes for good. Asks first either way. */
+  deleteItem(node: Node, permanently: boolean): Promise<void>
   dismissNotice(): void
 }
 
@@ -95,7 +105,8 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
   const [version, setVersion] = useState(0)
   const [finished, setFinished] = useState(0)
   const [selected, setSelected] = useState<Node | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
   const scanSeq = useRef(0)
   /** The running scan's number, or 0 when none is running. */
   const activeScan = useRef(0)
@@ -113,6 +124,7 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
   }, [])
 
   useEffect(() => window.api.onProgress(setProgress), [])
+  useEffect(() => window.api.onDeleting((path) => setDeleting(path.slice(path.lastIndexOf('/') + 1))), [])
 
   // While scanning, show what has been found so far, keeping the selection.
   useEffect(
@@ -195,14 +207,20 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
     const target = node.kind === 'rest' ? node.parent : node
     if (!target) return
     const err = await window.api.openInFinder(target.path)
-    if (err) setNotice(err)
+    if (err) setNotice({ text: err })
   }, [])
 
-  const trashItem = useCallback(async (node: Node) => {
-    if (whyNotDelete(node)) return
-    const res = await window.api.moveToTrash(node.path, node.size)
+  const deleteBusy = useRef(false)
+  const deleteItem = useCallback(async (node: Node, permanently: boolean) => {
+    if (whyNotDelete(node) || deleteBusy.current) return
+    deleteBusy.current = true
+    setNotice(null)
+    const res = await (permanently ? window.api.deletePermanently : window.api.moveToTrash)(node.path, node.size).finally(() => {
+      deleteBusy.current = false
+      setDeleting(null)
+    })
     if (!res.ok) {
-      if (!res.cancelled) setNotice(res.message)
+      if (!res.cancelled) setNotice({ text: res.message, untrashable: permanently ? undefined : node })
       return
     }
     // While the confirmation was open, a snapshot may have replaced the tree.
@@ -228,15 +246,16 @@ export function ScanProvider({ children }: { children: ReactNode }): ReactNode {
       finished,
       selected,
       notice,
+      deleting,
       select: setSelected,
       startScan,
       pickAndScan,
       cancelScan,
       openItem,
-      trashItem,
+      deleteItem,
       dismissNotice: () => setNotice(null)
     }),
-    [status, rootPath, progress, expectedFiles, tree, stats, error, version, finished, selected, notice, startScan, pickAndScan, cancelScan, openItem, trashItem]
+    [status, rootPath, progress, expectedFiles, tree, stats, error, version, finished, selected, notice, deleting, startScan, pickAndScan, cancelScan, openItem, deleteItem]
   )
 
   return <ScanContext.Provider value={value}>{children}</ScanContext.Provider>

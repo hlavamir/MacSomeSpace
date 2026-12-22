@@ -13,7 +13,7 @@ interface Props {
   onActivate(node: Node): void
   onContextMenu(node: Node, x: number, y: number): void
   onOpen(node: Node): void
-  onTrash(node: Node): void
+  onDelete(node: Node, permanently: boolean): void
 }
 
 interface Row {
@@ -23,7 +23,7 @@ interface Row {
 }
 
 export default function TreeView(props: Props): ReactNode {
-  const { root, version, sortKey, selected, onSelect, onActivate, onContextMenu, onOpen, onTrash } = props
+  const { root, version, sortKey, selected, onSelect, onActivate, onContextMenu, onOpen, onDelete } = props
   const scrollRef = useRef<HTMLDivElement>(null)
   // Open folders by path, so they stay open when a scan in progress rebuilds the tree.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([root.path]))
@@ -110,7 +110,7 @@ export default function TreeView(props: Props): ReactNode {
     } else if (e.key === 'o' && e.metaKey) {
       onOpen(n)
     } else if (e.key === 'Backspace' && e.metaKey) {
-      onTrash(n)
+      onDelete(n, e.altKey) // ⌥⌘⌫ skips the Trash, as in Finder
     } else {
       return
     }

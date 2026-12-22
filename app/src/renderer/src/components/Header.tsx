@@ -44,9 +44,9 @@ function ScanBar(): ReactNode {
 }
 
 export default function Header(): ReactNode {
-  const { status, rootPath, tree, selected, pickAndScan, startScan, cancelScan, openItem, trashItem } = useScan()
+  const { status, rootPath, tree, selected, deleting, pickAndScan, startScan, cancelScan, openItem, deleteItem } = useScan()
   const scanning = status === 'scanning'
-  const noDelete = selected ? whyNotDelete(selected) : null
+  const noDelete = deleting ? 'Something is being deleted right now.' : selected ? whyNotDelete(selected) : null
 
   return (
     <header className="header">
@@ -76,8 +76,16 @@ export default function Header(): ReactNode {
             {selected.name} · {formatBytes(selected.size)}
           </span>
           <button onClick={() => void openItem(selected)}>Open in Finder</button>
-          <button className="danger" onClick={() => void trashItem(selected)} disabled={noDelete !== null} title={noDelete ?? undefined}>
-            Delete
+          <button onClick={() => void deleteItem(selected, false)} disabled={noDelete !== null} title={noDelete ?? undefined}>
+            Move to Trash
+          </button>
+          <button
+            className="danger"
+            onClick={() => void deleteItem(selected, true)}
+            disabled={noDelete !== null}
+            title={noDelete ?? 'Delete without the Trash, for disks that have none, such as network drives'}
+          >
+            Delete Permanently…
           </button>
         </div>
       )}

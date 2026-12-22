@@ -6,7 +6,8 @@ import react from '@vitejs/plugin-react'
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
 export default defineConfig({
-  main: {},
+  // original-fs is built into Electron, but the bundler doesn't know it.
+  main: { build: { rollupOptions: { external: ['original-fs'] } } },
   preload: {},
   renderer: {
     plugins: [react()],

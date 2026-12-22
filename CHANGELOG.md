@@ -7,6 +7,12 @@ versions can skip numbers. Releases are tagged `vX.Y.Z`.
 
 ## Unreleased
 
+## 1.0.7 — 2026-12-22
+
+- New: **Delete Permanently**, for disks that have no Trash, such as many network drives (NAS). It asks first, and can't be undone. If moving something to the Trash fails, the message offers it too. Shortcut: ⌥⌘⌫.
+- It won't delete your home folder, or a folder that another disk or network share is connected in.
+- **Delete** is now called **Move to Trash**.
+
 ## 1.0.6 — 2026-12-22
 
 - The scan line is now a progress bar, also the first time you scan a folder. It's an estimate, because the total isn't known until the scan ends.

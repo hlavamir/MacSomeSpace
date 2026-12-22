@@ -8,7 +8,7 @@ import { useScan, whyNotDelete } from '../scan-context'
 import { ancestors, formatBytes, formatCount, isAncestor, resolvePath, type Node, type SortKey } from '../tree'
 
 export default function Browse(): ReactNode {
-  const { status, tree, version, progress, rootPath, selected, select, openItem, trashItem, cancelScan } = useScan()
+  const { status, tree, version, progress, rootPath, selected, select, openItem, deleteItem, cancelScan } = useScan()
   const scanning = status === 'scanning'
   const [params, setParams] = useSearchParams()
   const [menu, setMenu] = useState<MenuState | null>(null)
@@ -48,11 +48,12 @@ export default function Browse(): ReactNode {
       const items: MenuItem[] = [
         { label: node.kind === 'file' ? 'Show in Finder' : node.kind === 'rest' ? 'Open Their Folder' : 'Open in Finder', onClick: () => void openItem(node) },
         { label: 'Zoom In', onClick: () => zoom(node), disabled: node.kind !== 'dir' || node === focus },
-        { label: 'Delete…', onClick: () => void trashItem(node), disabled: noDelete !== null, title: noDelete ?? undefined, danger: true }
+        { label: 'Move to Trash', onClick: () => void deleteItem(node, false), disabled: noDelete !== null, title: noDelete ?? undefined },
+        { label: 'Delete Permanently…', onClick: () => void deleteItem(node, true), disabled: noDelete !== null, title: noDelete ?? undefined, danger: true }
       ]
       setMenu({ x, y, items })
     },
-    [select, openItem, trashItem, zoom, focus]
+    [select, openItem, deleteItem, zoom, focus]
   )
 
   const startDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {
@@ -117,7 +118,7 @@ export default function Browse(): ReactNode {
           onActivate={zoom}
           onContextMenu={showMenu}
           onOpen={(n) => void openItem(n)}
-          onTrash={(n) => void trashItem(n)}
+          onDelete={(n, permanently) => void deleteItem(n, permanently)}
         />
       </section>
       <div className="splitter" onPointerDown={startDrag} />
