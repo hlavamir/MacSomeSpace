@@ -10,7 +10,8 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "icon": "electron scripts/make-icon.cjs"
+    "icon": "electron scripts/make-icon.cjs",
+    "screenshot": "electron-vite build && electron scripts/make-screenshot.cjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

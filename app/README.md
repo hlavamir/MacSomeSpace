@@ -19,7 +19,7 @@ The version lives in `package.json` (now 1.0.4) and shows on the right of the st
 
 Double-click `build.command` at the top of the repository (or run `./build.command`). It writes `dist/MacSomeSpace.app`, which runs without Node or Python: the scanner is bundled as a self-contained binary built with PyInstaller (`Contents/Resources/scanner`). The build needs Node and Python 3.9+ and, the first time, internet access. It builds for this Mac's processor and signs the app ad hoc, which is enough to run it on this Mac; sharing it with other Macs would need a Developer ID signature and notarization. Intermediate files go to `app/build/`.
 
-For development: Node 20+ and Python 3.9+ (standard library only). The app looks for Python at `/opt/homebrew/bin/python3`, `/usr/local/bin/python3`, then `/usr/bin/python3`; set `MSS_PYTHON` to use another one.
+For development: Node 22.22+ and Python 3.9+ (standard library only). The app looks for Python at `/opt/homebrew/bin/python3`, `/usr/local/bin/python3`, then `/usr/bin/python3`; set `MSS_PYTHON` to use another one.
 
 ## Layout
 
@@ -27,6 +27,7 @@ For development: Node 20+ and Python 3.9+ (standard library only). The app looks
 - `src/main/` — Electron main process: runs the scanner, folder picker, Open in Finder, Move to Trash (with a confirmation, only inside the scanned folder).
 - `src/preload/` — the `window.api` bridge.
 - `resources/` — the app icon (`icon.svg`, `icon.png`, `icon.icns`), drawn by `scripts/make-icon.cjs`; run `npm run icon` after changing its design.
+- `scripts/make-screenshot.cjs` — takes the screenshot in the top-level README. It runs the real app on a made-up folder tree defined in the script; run `npm run screenshot` after changing the look.
 - `src/renderer/` — React UI: `routes/Welcome.tsx`, `routes/Browse.tsx`, `components/TreeView.tsx` (virtualized tree), `components/Treemap.tsx` + `treemap-layout.ts` (canvas, nested squarified treemap).
 
 ## Using it
