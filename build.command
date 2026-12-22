@@ -2,7 +2,7 @@
 # Builds dist/MacSomeSpace.app, a standalone app that needs neither Node nor Python
 # to run. Double-click this file in Finder, or run ./build.command in Terminal.
 #
-# Needs, to build: Node.js 20+ and Python 3.9+ (Homebrew's are fine) and an
+# Needs, to build: Node.js 22.22+ and Python 3.9+ (Homebrew's are fine) and an
 # internet connection the first time (npm packages and PyInstaller).
 # Builds for this Mac's processor (Apple silicon or Intel) and signs ad hoc,
 # which is enough to run it on this Mac.
@@ -16,7 +16,11 @@ OUT="$ROOT/dist"
 PYINSTALLER_VERSION="6.22.3"
 
 # Finder starts .command files with a short PATH; add the usual install places.
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Not on GitHub Actions, where the workflow picks Node and Python: Homebrew's Python
+# there only runs on the runner's macOS version or newer, and it gets bundled.
+if [[ -z "${CI:-}" ]]; then
+  export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+fi
 
 step() { print -P "\n%F{blue}==>%f %B$1%b" }
 fail() { print -P "\n%F{red}Build failed:%f $1"; exit 1 }
@@ -69,6 +73,12 @@ ditto "$WORK/package/MacSomeSpace-darwin-$ARCH/MacSomeSpace.app" "$OUT/MacSomeSp
 # Copied with ditto, not the packager's --extra-resource, so the Python
 # framework's relative symlinks stay relative (codesign rejects absolute ones).
 ditto "$SCANNER" "$OUT/MacSomeSpace.app/Contents/Resources/scanner"
+# The licenses that have to travel with the app: its own, Electron's and Chromium's.
+LICENSES="$OUT/MacSomeSpace.app/Contents/Resources/licenses"
+mkdir -p "$LICENSES"
+cp "$ROOT/LICENSE" "$LICENSES/MacSomeSpace.txt"
+cp "$WORK/package/MacSomeSpace-darwin-$ARCH/LICENSE" "$LICENSES/Electron.txt"
+cp "$WORK/package/MacSomeSpace-darwin-$ARCH/LICENSES.chromium.html" "$LICENSES/Chromium.html"
 
 step "Signing for this Mac (ad hoc)"
 codesign --force --deep --sign - "$OUT/MacSomeSpace.app"

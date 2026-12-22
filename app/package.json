@@ -1,8 +1,9 @@
 {
   "name": "macsomespace",
   "productName": "MacSomeSpace",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
+  "license": "MIT",
   "description": "See what takes up disk space on your Mac",
   "main": "out/main/index.js",
   "scripts": {

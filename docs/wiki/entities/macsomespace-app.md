@@ -14,6 +14,7 @@ history:
   - "2026-12-21 12:10 Hlava Miroslav"
   - "2026-12-21 12:40 Hlava Miroslav"
   - "2026-12-22 09:57 Hlava Miroslav"
+  - "2026-12-22 10:06 Hlava Miroslav"
 ---
 
 # MacSomeSpace app
@@ -43,6 +44,8 @@ A scanner fix from the same test: a read error partway through listing a folder 
 **Version (2026-12-21).** Versions follow semver and started at 1.0.4 (Miro's choice). The version is in `app/package.json`; the status bar shows it on the right, and the packager puts it in the .app's Info.plist. A pre-commit hook (`.githooks/pre-commit`, turned on with `git config core.hooksPath .githooks`) bumps the patch number on any commit that changes the app and doesn't already change the version. A feature gets a minor bump by hand first (`npm version minor --no-git-tag-version`). Wiki-only commits and merges aren't bumped, and `SKIP_VERSION_BUMP=1` skips one commit. The hook refuses to commit when package.json has unstaged edits, so it never stages them by accident. Tested in a scratch clone: fix → patch, wiki → none, hand-bumped feature → kept, skip → none, unstaged package.json → refused.
 
 **README and screenshot (2026-12-22).** The top-level `README.md` is the GitHub front page. Its picture, `.github/screenshot.png`, comes from `npm run screenshot` in `app/`: the real app, given a made-up home folder (`/Users/sam`, 248 GB) by a stand-in scanner through `MSS_PYTHON`. The window buttons and rounded corners are drawn on afterwards. Building needs Node 22.22+ (react-router's requirement; the app README used to say 20+).
+
+**License and releases (2026-12-22).** MIT licensed, like Miro's PitchControl, whose release setup this copies, for Mac only. Pushing a tag `vX.Y.Z` runs `.github/workflows/app.yml`: it checks that the tag matches `app/package.json` and that `CHANGELOG.md` has a section for it, builds on `macos-15` (Apple silicon), and drafts a GitHub release with the zip. Miro publishes drafts by hand. The workflow uses setup-python's Python, because Homebrew's makes the bundled scanner need the building Mac's macOS version (26 on this Mac, while the app promises 13); `.github/check-min-macos.sh` guards that. Steps: `app/README.md` → "Release a version". Not yet run on GitHub.
 
 **Standalone build.** `build.command` at the repository root makes `dist/MacSomeSpace.app` (about 270 MB, mostly Electron): it builds the UI, turns the scanner into a self-contained binary with PyInstaller (`Contents/Resources/scanner`, 16 MB), packages with @electron/packager and signs ad hoc. The packaged app runs that binary; development runs `backend/scanner.py` with the system Python. Builds for the building Mac's processor only; no Developer ID signing or notarization, so it's meant for this Mac (2026-12-20).
 

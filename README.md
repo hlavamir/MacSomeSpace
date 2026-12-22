@@ -26,7 +26,15 @@ MacSomeSpace is a small, dark-mode disk space analyzer for macOS, in the spirit 
 
 ## Install
 
-There's no ready-made download yet, so you build the app yourself. You need macOS 13 or later, [Node.js](https://nodejs.org) 22.22 or later, and Python 3.9 or later.
+1. Download the zip from the [latest release](https://github.com/hlavamir/MacSomeSpace/releases/latest) and unpack it. You need macOS 13 or later on a Mac with Apple silicon (M1 or newer).
+2. Drag MacSomeSpace to your Applications folder and open it.
+3. The app isn't notarized by Apple, so macOS refuses the first time. Go to System Settings → Privacy & Security and click **Open Anyway**.
+
+What changed between versions is in the [changelog](CHANGELOG.md).
+
+### Build it yourself
+
+This also works on Intel Macs. You need [Node.js](https://nodejs.org) 22.22 or later and Python 3.9 or later.
 
 ```bash
 git clone https://github.com/hlavamir/MacSomeSpace.git
@@ -34,9 +42,7 @@ cd MacSomeSpace
 ./build.command
 ```
 
-This creates `dist/MacSomeSpace.app`. Drag it to your Applications folder. The finished app runs without Node or Python.
-
-The build is for your own Mac: it matches your processor and isn't notarized by Apple, so other Macs will block it by default.
+This creates `dist/MacSomeSpace.app`, which runs without Node or Python. It's meant for the Mac that built it: it matches that Mac's processor and may need its macOS version or newer.
 
 ## Tips
 
@@ -58,4 +64,8 @@ npm install
 npm run dev
 ```
 
-[app/README.md](app/README.md) covers the code layout, the build and how versions are bumped. Design decisions and background are in the [project wiki](docs/index.md).
+[app/README.md](app/README.md) covers the code layout, the build, how versions are bumped and how to release one. Design decisions and background are in the [project wiki](docs/index.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

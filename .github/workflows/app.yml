@@ -1,0 +1,76 @@
+# Builds the standalone MacSomeSpace.app for Macs with Apple silicon.
+#
+# - Test build: GitHub → Actions → "MacSomeSpace app" → Run workflow; download the
+#   zip from the run's artifacts.
+# - Release: push a tag vX.Y.Z (X.Y.Z must equal "version" in app/package.json). The
+#   build is attached to a DRAFT GitHub release with that version's section of
+#   CHANGELOG.md as notes; it goes public only when it is published by hand.
+name: MacSomeSpace app
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15 # Apple silicon
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./app/package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* && "${GITHUB_REF#refs/tags/v}" != "$VERSION" ]]; then
+            echo "::error::Tag says ${GITHUB_REF#refs/tags/v} but app/package.json is $VERSION"
+            exit 1
+          fi
+      - name: Changelog
+        # checked before the build, so a forgotten section fails right away
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: .github/release-notes.sh "${{ steps.version.outputs.version }}" > /dev/null
+      - name: Build
+        # checks the types and tries the bundled scanner on the way
+        run: ./build.command
+      - name: Check that it runs on older macOS versions
+        run: .github/check-min-macos.sh dist/MacSomeSpace.app
+      - name: Zip
+        # ditto keeps the symlinks and the signature intact
+        run: ditto -c -k --keepParent dist/MacSomeSpace.app "MacSomeSpace-${{ steps.version.outputs.version }}-macos-arm64.zip"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MacSomeSpace-macos-arm64
+          path: MacSomeSpace-*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          .github/release-notes.sh "$VERSION" > notes.md
+          gh release create "$GITHUB_REF_NAME" artifacts/*.zip --draft --verify-tag \
+            --title "MacSomeSpace $VERSION" --notes-file notes.md

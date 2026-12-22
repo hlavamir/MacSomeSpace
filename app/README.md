@@ -13,7 +13,18 @@ npm run typecheck
 
 ## Version
 
-The version lives in `package.json` (now 1.0.4) and shows on the right of the status bar and in the built app's Finder info. A git hook bumps it: every commit that changes the app (`src/`, `backend/`, `resources/`, the build files) raises the patch number, unless the version was already changed in that commit. For a new feature, run `npm version minor --no-git-tag-version` here first. To skip once: `SKIP_VERSION_BUMP=1 git commit …`. Turn the hook on in a fresh clone with `git config core.hooksPath .githooks`.
+The version lives in `package.json` and shows on the right of the status bar and in the built app's Finder info. A git hook bumps it: every commit that changes the app (`src/`, `backend/`, `resources/`, the build files) raises the patch number, unless the version was already changed in that commit. For a new feature, run `npm version minor --no-git-tag-version` here first. To skip once: `SKIP_VERSION_BUMP=1 git commit …`. Turn the hook on in a fresh clone with `git config core.hooksPath .githooks`.
+
+## Release a version
+
+Pushing a version tag makes GitHub build the app for Apple silicon and draft a release (`.github/workflows/app.yml`):
+
+1. In `CHANGELOG.md`, move the "Unreleased" notes under a `## X.Y.Z — date` heading. X.Y.Z is the version in `package.json`. If the same commit changes the app, the hook raises the number, so set the version first (see above).
+2. Commit and push `main`.
+3. Tag and push the tag: `git tag -a vX.Y.Z -m "MacSomeSpace X.Y.Z"`, then `git push origin vX.Y.Z`.
+4. The workflow stops if the tag doesn't match `package.json` or the changelog has no section for it. Otherwise it creates a **draft** release with the zip and the notes. Check it on GitHub, then publish it.
+
+For a test build without a release, run the "MacSomeSpace app" workflow by hand on GitHub → Actions and download the zip from the run.
 
 ## Build a standalone app
 
